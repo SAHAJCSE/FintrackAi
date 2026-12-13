@@ -1,7 +1,7 @@
 /**
- * Live Stock Market Suggestions API helper.
- * Fetches live market quotes via the Vite /api/stocks proxy (Yahoo Finance chart endpoint),
- * with a fallback CORS relay for static hosting, and ranks top stock ideas for users.
+ * Live Stock Market Suggestions API client.
+ * Calls the serverless /api/stocks endpoint (works natively on Vercel and Vite dev/preview),
+ * with a fallback per-symbol fetch if hosted on a static server without serverless functions.
  */
 
 const MARKET_WATCHLISTS = {
@@ -25,7 +25,7 @@ const MARKET_WATCHLISTS = {
   ],
 };
 
-async function fetchSymbolChart(symbol, signal) {
+async function fetchSymbolChartFallback(symbol, signal) {
   const path = `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
   const endpoints = [
     `/api/stocks${path}`,
@@ -91,7 +91,6 @@ function buildSuggestion(meta, sector) {
     reason = `${sector} · Near upper 52W strength`;
   }
 
-  // Composite score balances daily momentum and 52-week value room
   const momentumScore = Math.max(-5, Math.min(5, changePercent)) * 2.5;
   const valueScore = discountFromHigh >= 5 && discountFromHigh <= 28 ? 6 : 2;
   const strengthScore = rangePosition * 4;
@@ -121,11 +120,27 @@ function buildSuggestion(meta, sector) {
  * Fetches live stock quotes for the selected market ('IN' or 'US') and returns ranked suggestions.
  */
 export async function fetchLiveStockSuggestions(market = 'IN', { signal } = {}) {
-  const watchlist = MARKET_WATCHLISTS[market] || MARKET_WATCHLISTS.IN;
+  const normalizedMarket = String(market).toUpperCase() === 'US' ? 'US' : 'IN';
 
+  // 1. Primary: Call our serverless /api/stocks endpoint (Vercel + Vite dev/preview)
+  try {
+    const res = await fetch(`/api/stocks?market=${encodeURIComponent(normalizedMarket)}`, { signal });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const data = await res.json();
+      if (Array.isArray(data?.suggestions) && data.suggestions.length > 0) {
+        return data;
+      }
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+  }
+
+  // 2. Fallback: Direct per-symbol fetch for static environments without serverless functions
+  const watchlist = MARKET_WATCHLISTS[normalizedMarket] || MARKET_WATCHLISTS.IN;
   const settled = await Promise.allSettled(
     watchlist.map(async (item) => {
-      const meta = await fetchSymbolChart(item.symbol, signal);
+      const meta = await fetchSymbolChartFallback(item.symbol, signal);
       return buildSuggestion(meta, item.sector);
     })
   );
@@ -145,7 +160,7 @@ export async function fetchLiveStockSuggestions(market = 'IN', { signal } = {}) 
   }
 
   return {
-    market,
+    market: normalizedMarket,
     suggestions: quotes.slice(0, 4),
     fetchedAt: new Date().toISOString(),
   };
