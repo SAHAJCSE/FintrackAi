@@ -1,51 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import { translate } from '../utils/i18n';
-import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
-
-// Standard transaction categories matching the application
-const CATEGORIES = [
-  'Food',
-  'Rent',
-  'Transport',
-  'Shopping',
-  'Entertainment',
-  'Bills',
-  'Health',
-  'Groceries',
-  'Income',
-  'Personal',
-  'Others',
-];
 
 function TransactionsPage() {
   const {
     transactions = [],
-    updateTransaction,
-    deleteTransaction,
     openAddExpense,
-    showToast,
-    language,
   } = useFinance();
-
-  const t = (text) => translate(text, language);
-  const todayStr = getTodayDateString();
 
   // Search & Date Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
-
-  const triggerToast = (msg, type = 'success') => {
-    showToast(msg, type);
-  };
-
-  // Edit Modal State
-  const [editingTransaction, setEditingTransaction] = useState(null);
-  const [editMerchant, setEditMerchant] = useState('');
-  const [editAmount, setEditAmount] = useState('');
-  const [editCategory, setEditCategory] = useState('Food');
-  const [editDate, setEditDate] = useState('');
-  const [editType, setEditType] = useState('expense'); // 'income' or 'expense'
 
   // Filtered transactions (derived purely from FinanceContext transactions)
   const filteredTransactions = useMemo(() => {
@@ -66,80 +30,6 @@ function TransactionsPage() {
 
     return list;
   }, [transactions, searchQuery, selectedDate]);
-
-  // Open Edit Modal with pre-filled transaction data
-  const handleOpenEdit = (tx) => {
-    const isIncome = Number(tx.amount) > 0;
-    setEditingTransaction(tx);
-    setEditMerchant(tx.merchant || '');
-    setEditAmount(String(Math.abs(Number(tx.amount) || 0)));
-    setEditType(isIncome ? 'income' : 'expense');
-    setEditCategory(tx.category || (isIncome ? 'Income' : 'Food'));
-    setEditDate(tx.date || todayStr);
-  };
-
-  const handleCloseEdit = () => {
-    setEditingTransaction(null);
-  };
-
-  // Save changes to the existing transaction
-  const handleSaveEdit = (e) => {
-    e.preventDefault();
-    if (!editingTransaction) return;
-
-    const merchantCheck = validateRequiredText(editMerchant, 'Transaction name or merchant');
-    if (!merchantCheck.valid) {
-      triggerToast(merchantCheck.error, 'error');
-      return;
-    }
-
-    const amountCheck = validateAmount(editAmount, 'Amount');
-    if (!amountCheck.valid) {
-      triggerToast(amountCheck.error, 'error');
-      return;
-    }
-
-    const dateCheck = validateDate(editDate, { allowFuture: false, required: true, label: 'Transaction date' });
-    if (!dateCheck.valid) {
-      triggerToast(dateCheck.error, 'error');
-      return;
-    }
-
-    // Income is positive, expense is negative
-    const finalAmount = editType === 'income'
-      ? Math.abs(amountCheck.value)
-      : -Math.abs(amountCheck.value);
-    const finalCategory = editType === 'income' && (!editCategory || editCategory === 'Food')
-      ? 'Income'
-      : editCategory;
-
-    updateTransaction(editingTransaction.id, {
-      merchant: merchantCheck.value,
-      amount: finalAmount,
-      category: finalCategory,
-      date: dateCheck.value,
-    });
-
-    triggerToast(`Updated "${merchantCheck.value}" successfully`, 'success');
-    handleCloseEdit();
-  };
-
-  // Delete transaction with confirmation
-  const handleDelete = (tx) => {
-    const isIncome = Number(tx.amount) > 0;
-    const formattedAmt = `${isIncome ? '+' : '-'}₹${Math.abs(Number(tx.amount) || 0).toLocaleString('en-IN')}`;
-    const confirmed = window.confirm(
-      `Are you sure you want to delete this transaction?\n\n"${tx.merchant}" (${formattedAmt})`
-    );
-
-    if (confirmed) {
-      deleteTransaction(tx.id);
-      triggerToast(`Deleted "${tx.merchant}"`);
-      if (editingTransaction && editingTransaction.id === tx.id) {
-        handleCloseEdit();
-      }
-    }
-  };
 
   const clearDateFilter = () => {
     setSelectedDate('');
@@ -300,7 +190,6 @@ function TransactionsPage() {
                 <th>Date</th>
                 <th>Type</th>
                 <th>Amount</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -341,160 +230,11 @@ function TransactionsPage() {
                         {formattedAmount}
                       </span>
                     </td>
-                    <td data-label="Actions" className="tx-actions-cell">
-                      <div className="tx-action-btn-group">
-                        <button
-                          type="button"
-                          className="tx-btn-edit"
-                          onClick={() => handleOpenEdit(tx)}
-                          title={`Edit ${tx.merchant}`}
-                          aria-label={`Edit ${tx.merchant}`}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="tx-btn-delete"
-                          onClick={() => handleDelete(tx)}
-                          title={`Delete ${tx.merchant}`}
-                          aria-label={`Delete ${tx.merchant}`}
-                        >
-                          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          </svg>
-                        </button>
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {/* 4. Edit Transaction Modal */}
-      {editingTransaction && (
-        <div className="tx-modal-backdrop" onClick={handleCloseEdit}>
-          <div className="tx-modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="tx-modal-header">
-              <h2>Edit Transaction</h2>
-              <button
-                type="button"
-                className="tx-modal-close"
-                onClick={handleCloseEdit}
-                aria-label="Close edit modal"
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEdit} className="tx-modal-form" noValidate>
-              {/* Type: Expense vs Income */}
-              <div className="tx-form-group">
-                <label htmlFor="tx-edit-type">Transaction Type</label>
-                <select
-                  id="tx-edit-type"
-                  className="tx-form-input"
-                  value={editType}
-                  onChange={(e) => {
-                    const newType = e.target.value;
-                    setEditType(newType);
-                    if (newType === 'income' && editCategory === 'Food') {
-                      setEditCategory('Income');
-                    } else if (newType === 'expense' && editCategory === 'Income') {
-                      setEditCategory('Food');
-                    }
-                  }}
-                >
-                  <option value="expense">Money debited (Expense)</option>
-                  <option value="income">Money credited (Income)</option>
-                </select>
-              </div>
-
-              {/* Merchant / Source */}
-              <div className="tx-form-group">
-                <label htmlFor="tx-edit-merchant">
-                  {editType === 'income' ? 'Source / Payer *' : 'Merchant / Name *'}
-                </label>
-                <input
-                  id="tx-edit-merchant"
-                  type="text"
-                  required
-                  className="tx-form-input"
-                  value={editMerchant}
-                  onChange={(e) => setEditMerchant(e.target.value)}
-                  placeholder="e.g. Swiggy, Salary, Uber"
-                />
-              </div>
-
-              {/* Amount & Category row */}
-              <div className="tx-form-row">
-                <div className="tx-form-group flex-1">
-                  <label htmlFor="tx-edit-amount">Amount (₹) *</label>
-                  <input
-                    id="tx-edit-amount"
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    required
-                    className="tx-form-input"
-                    value={editAmount}
-                    onChange={(e) => setEditAmount(e.target.value)}
-                    placeholder="e.g. 850"
-                  />
-                </div>
-
-                <div className="tx-form-group flex-1">
-                  <label htmlFor="tx-edit-cat">Category</label>
-                  <select
-                    id="tx-edit-cat"
-                    className="tx-form-input"
-                    value={editCategory}
-                    onChange={(e) => setEditCategory(e.target.value)}
-                  >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Date */}
-              <div className="tx-form-group">
-                <label htmlFor="tx-edit-date">Date *</label>
-                <input
-                  id="tx-edit-date"
-                  type="date"
-                  max={todayStr}
-                  required
-                  className="tx-form-input"
-                  value={editDate}
-                  onChange={(e) => setEditDate(e.target.value)}
-                />
-              </div>
-
-              {/* Modal Footer Actions */}
-              <div className="tx-modal-footer">
-                <button
-                  type="button"
-                  className="tx-btn-ghost"
-                  onClick={handleCloseEdit}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="tx-btn-primary"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
     </div>
