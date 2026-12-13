@@ -370,6 +370,7 @@ function HomePage({
                 <span className="ai-stream-title">
                   {AI_INSIGHT_SAMPLES[activeTipIdx].tag}
                 </span>
+                <span className="ft-badge ft-badge-demo" style={{ marginLeft: 'auto' }}>Demo data</span>
               </div>
               <h4 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '6px' }}>
                 {AI_INSIGHT_SAMPLES[activeTipIdx].title}
@@ -554,6 +555,9 @@ function HomePage({
 
       {/* Key Numbers / Proof Ribbon */}
       <section className="home-stats-ribbon" id="stats">
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+          <span className="ft-badge ft-badge-demo">Demo data · Sample showcase metrics</span>
+        </div>
         <div className="stats-grid">
           <div className="stat-box">
             <p className="stat-box-val">₹2.4 Cr+</p>

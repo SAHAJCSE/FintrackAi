@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
+import { useToast } from './ToastProvider';
+import {
+  getTodayDateString,
+  validatePastOrTodayDate,
+  validatePositiveAmount,
+} from '../utils/validation';
 
 function AddExpense({ transactions, setTransactions, onClose, defaultCategory }) {
+  const { showToast } = useToast();
+  const todayStr = getTodayDateString();
   const [transactionType, setTransactionType] = useState('debit'); // 'debit' = Expense, 'credit' = Income
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(defaultCategory || 'Food');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => getTodayDateString());
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -13,36 +21,49 @@ function AddExpense({ transactions, setTransactions, onClose, defaultCategory })
     const cleanMerchant = merchant.trim();
 
     if (!cleanMerchant) {
-      alert('Merchant or source name is required.');
+      showToast(
+        `${transactionType === 'credit' ? 'Source / Payer' : 'Merchant'} name cannot be empty.`,
+        'error'
+      );
       return;
     }
 
-    const parsedAmount = Number(amount);
+    const amountCheck = validatePositiveAmount(amount, 'Amount');
+    if (!amountCheck.valid) {
+      showToast(amountCheck.error, 'error');
+      return;
+    }
 
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      alert('Please enter a valid positive amount.');
+    const dateCheck = validatePastOrTodayDate(date, 'Date');
+    if (!dateCheck.valid) {
+      showToast(dateCheck.error, 'error');
       return;
     }
 
     // Debit = negative amount (Expense), Credit = positive amount (Income)
-    const finalAmount = transactionType === 'credit' ? Math.abs(parsedAmount) : -Math.abs(parsedAmount);
+    const finalAmount =
+      transactionType === 'credit' ? amountCheck.value : -amountCheck.value;
     const finalCategory = transactionType === 'credit' ? 'Income' : category;
 
     const newTransaction = {
       id: Date.now(),
-      merchant: cleanMerchant,   
+      merchant: cleanMerchant,
       amount: finalAmount,
       category: finalCategory,
-      date: date || new Date().toISOString().split('T')[0],
+      date: dateCheck.isoDate,
     };
 
     // Prepend to top of transactions state so it appears immediately in Latest Transactions
     setTransactions([newTransaction, ...transactions]);
+    showToast(
+      `Added ${cleanMerchant} (₹${amountCheck.value.toLocaleString('en-IN')}).`,
+      'success'
+    );
 
     setMerchant('');
     setAmount('');
     setCategory('Food');
-    setDate('');
+    setDate(getTodayDateString());
     onClose();
   };
 
@@ -53,7 +74,7 @@ function AddExpense({ transactions, setTransactions, onClose, defaultCategory })
           {transactionType === 'credit' ? 'Add Credit (Income)' : 'Add Debit (Expense)'}
         </h3>
 
-        <form className="expense-form" onSubmit={handleSubmit}>
+        <form className="expense-form" onSubmit={handleSubmit} noValidate>
           {/* Transaction Type Selector */}
           <label className="expense-field">
             <span>Transaction Type</span>
@@ -74,7 +95,6 @@ function AddExpense({ transactions, setTransactions, onClose, defaultCategory })
               value={merchant}
               onChange={(event) => setMerchant(event.target.value)}
               placeholder={transactionType === 'credit' ? 'e.g. Salary, Freelance' : 'e.g. Swiggy, Uber'}
-              required
             />
           </label>
 
@@ -85,9 +105,8 @@ function AddExpense({ transactions, setTransactions, onClose, defaultCategory })
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               placeholder="e.g. 850"
-              min="1"
+              min="0.01"
               step="0.01"
-              required
             />
           </label>
 
@@ -114,8 +133,8 @@ function AddExpense({ transactions, setTransactions, onClose, defaultCategory })
             <input
               type="date"
               value={date}
+              max={todayStr}
               onChange={(event) => setDate(event.target.value)}
-              required
             />
           </label>
 

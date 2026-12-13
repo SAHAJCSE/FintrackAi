@@ -1,4 +1,13 @@
 import React, { useState, useMemo } from 'react';
+import { useToast } from './ToastProvider';
+import { getTodayDateString, validatePastOrTodayDate } from '../utils/validation';
+
+function formatLocalDate(dateObj) {
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 /**
  * Intelligent Natural Language Parser for FinTrack AI
@@ -15,29 +24,54 @@ export function parseNaturalLanguageTransaction(text = '') {
 
   const lower = trimmed.toLowerCase();
 
-  // 1. Detect Amount (handles 45k, 1.5k, 1,200, 450, etc.)
+  // 1. Detect explicit negative amounts first
+  const hasNegativeAmount = /(?:^|\s)-\s*(?:₹|rs\.?|inr)?\s*\d+(?:,\d{3})*(?:\.\d+)?|(?:₹|rs\.?|inr)\s*-\s*\d+/i.test(
+    trimmed
+  );
+
+  // Strip explicit ISO dates (YYYY-MM-DD) before matching amounts so date digits aren't read as money
+  const isoDateMatch = trimmed.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  const textForAmount = isoDateMatch ? trimmed.replace(isoDateMatch[0], '') : trimmed;
+  const lowerForAmount = textForAmount.toLowerCase();
+
+  // Detect Amount (handles 45k, 1.5k, 1,200, 450, etc.)
   let amount = 0;
-  const kMatch = lower.match(/(\d+(?:\.\d+)?)\s*k\b/i);
-  const commaNumberMatch = lower.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?)/i);
-  const standardNumberMatch = lower.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)/i);
+  let hasAnyAmount = false;
+  const kMatch = lowerForAmount.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+  const commaNumberMatch = lowerForAmount.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?)/i);
+  const standardNumberMatch = lowerForAmount.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)/i);
 
   if (kMatch) {
     amount = parseFloat(kMatch[1]) * 1000;
+    hasAnyAmount = true;
   } else if (commaNumberMatch) {
     amount = parseFloat(commaNumberMatch[1].replace(/,/g, ''));
+    hasAnyAmount = true;
   } else if (standardNumberMatch) {
     amount = parseFloat(standardNumberMatch[1]);
+    hasAnyAmount = true;
   }
 
-  // 2. Detect Date
+  // 2. Detect Date (and flag future dates)
   const today = new Date();
-  let txDate = today.toISOString().split('T')[0];
+  let txDate = getTodayDateString();
   let dateLabel = 'Today';
+  let dateError = null;
 
-  if (lower.includes('yesterday')) {
+  if (/\b(tomorrow|next\s+week|next\s+month|in\s+\d+\s+days?)\b/i.test(lower)) {
+    dateError = 'Transaction date cannot be in the future.';
+  } else if (isoDateMatch) {
+    const check = validatePastOrTodayDate(isoDateMatch[1], 'Date');
+    if (!check.valid) {
+      dateError = check.error;
+    } else {
+      txDate = check.isoDate;
+      dateLabel = check.isoDate === getTodayDateString() ? 'Today' : check.isoDate;
+    }
+  } else if (lower.includes('yesterday')) {
     const d = new Date(today);
     d.setDate(d.getDate() - 1);
-    txDate = d.toISOString().split('T')[0];
+    txDate = formatLocalDate(d);
     dateLabel = 'Yesterday';
   } else {
     const daysAgoMatch = lower.match(/(\d+)\s*days?\s*ago/);
@@ -45,9 +79,20 @@ export function parseNaturalLanguageTransaction(text = '') {
       const days = parseInt(daysAgoMatch[1], 10);
       const d = new Date(today);
       d.setDate(d.getDate() - days);
-      txDate = d.toISOString().split('T')[0];
+      txDate = formatLocalDate(d);
       dateLabel = `${days}d ago`;
     }
+  }
+
+  let validationError = null;
+  if (hasNegativeAmount) {
+    validationError = 'Amount cannot be negative.';
+  } else if (!hasAnyAmount) {
+    validationError = 'Amount cannot be empty (e.g. "swiggy 450").';
+  } else if (amount <= 0) {
+    validationError = 'Amount must be greater than zero.';
+  } else if (dateError) {
+    validationError = dateError;
   }
 
   // 3. Detect Category & Type
@@ -178,16 +223,18 @@ export function parseNaturalLanguageTransaction(text = '') {
     raw: trimmed,
     merchant: cleanName,
     amount: isIncome ? amount : -Math.abs(amount),
-    displayAmount: amount,
+    displayAmount: hasNegativeAmount ? 0 : amount,
     category,
     categoryIcon,
     date: txDate,
     dateLabel,
     isIncome,
+    error: validationError,
   };
 }
 
 export default function InstantAddBar({ onAddTransaction }) {
+  const { showToast } = useToast();
   const [inputText, setInputText] = useState('');
   const [isFormatting, setIsFormatting] = useState(false);
   const [flashSuccess, setFlashSuccess] = useState(null);
@@ -203,8 +250,15 @@ export default function InstantAddBar({ onAddTransaction }) {
   };
 
   const executeAdd = (textToAdd) => {
-    const result = parseNaturalLanguageTransaction(textToAdd || inputText);
-    if (!result || !result.displayAmount || result.displayAmount <= 0) {
+    const raw = (textToAdd ?? inputText).trim();
+    if (!raw) {
+      showToast('Please enter a transaction and positive amount.', 'error');
+      return;
+    }
+
+    const result = parseNaturalLanguageTransaction(raw);
+    if (!result || result.error || !result.displayAmount || result.displayAmount <= 0) {
+      showToast(result?.error || 'Please enter a valid positive amount.', 'error');
       return;
     }
 
@@ -241,7 +295,6 @@ export default function InstantAddBar({ onAddTransaction }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
     executeAdd(inputText);
   };
 
@@ -275,7 +328,6 @@ export default function InstantAddBar({ onAddTransaction }) {
             type="submit"
             className="instant-add-submit-btn"
             title="Instant Add (Enter)"
-            disabled={!inputText.trim()}
             aria-label="Add transaction"
           >
             <svg
@@ -295,7 +347,7 @@ export default function InstantAddBar({ onAddTransaction }) {
       </form>
 
       {/* Live String Formatting Preview Banner (Shown while typing) */}
-      {parsed && parsed.displayAmount > 0 && !isFormatting && (
+      {parsed && !parsed.error && parsed.displayAmount > 0 && !isFormatting && (
         <div className="instant-format-preview" aria-live="polite">
           <span className="format-preview-label">Parsing string:</span>
           <div className="format-preview-chips">

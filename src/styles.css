@@ -1667,6 +1667,401 @@ body.theme-light .sidebar-toggle-btn {
   }
 }
 
+/* ==========================================================================
+   BADGES (Demo data & Live API)
+   ========================================================================== */
+.panel-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.ft-badge-demo {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+body.theme-light .ft-badge-demo {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+.ft-badge-live {
+  background: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+body.theme-light .ft-badge-live {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #10b981;
+}
+
+/* ==========================================================================
+   GLOBAL TOAST STACK
+   ========================================================================== */
+.ft-toast-stack {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 3000;
+  max-width: min(380px, calc(100vw - 32px));
+}
+
+.ft-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+  font-size: 13px;
+  font-weight: 600;
+  animation: slideUp 0.25s ease-out;
+}
+
+.ft-toast-error {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.92), rgba(28, 27, 34, 0.98));
+  color: #fee2e2;
+}
+
+.ft-toast-success {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+body.theme-light .ft-toast {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+body.theme-light .ft-toast-error {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+body.theme-light .ft-toast-success {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.ft-toast-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background-color: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.ft-toast-error .ft-toast-icon {
+  background-color: #ef4444;
+  color: #ffffff;
+}
+
+.ft-toast-message {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.ft-toast-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.ft-toast-close:hover {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   LIVE STOCK MARKET SUGGESTIONS PANEL
+   ========================================================================== */
+.stock-panel-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stock-toggle-group,
+.stock-risk-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stock-pill-btn,
+.stock-risk-btn {
+  background-color: var(--bg-secondary);
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.stock-risk-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.stock-pill-btn:hover,
+.stock-risk-btn:hover {
+  color: var(--text-main);
+  background-color: var(--bg-secondary-hover);
+}
+
+.stock-pill-btn.active,
+.stock-risk-btn.active {
+  background-color: rgba(52, 211, 153, 0.16);
+  color: var(--color-primary);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+body.theme-light .stock-pill-btn,
+body.theme-light .stock-risk-btn {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.stock-surplus-tip {
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.22);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-main);
+  margin-bottom: 12px;
+}
+
+.stock-loading-state,
+.stock-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 24px 12px;
+  background-color: var(--bg-secondary);
+  border-radius: var(--border-radius-md);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.stock-error-state p {
+  color: var(--color-danger);
+}
+
+.stock-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stock-suggestion-card {
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: var(--border-radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stock-suggestion-card:hover {
+  background-color: var(--bg-secondary-hover);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+body.theme-light .stock-suggestion-card {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+.stock-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.stock-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.stock-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stock-rank {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.stock-ticker {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.stock-signal-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+}
+
+.stock-signal-pill.risk-low {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+}
+
+.stock-signal-pill.risk-moderate {
+  background: rgba(96, 165, 250, 0.15);
+  color: #60a5fa;
+}
+
+.stock-signal-pill.risk-growth {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+}
+
+body.theme-light .stock-signal-pill.risk-low {
+  color: #047857;
+}
+
+body.theme-light .stock-signal-pill.risk-moderate {
+  color: #1d4ed8;
+}
+
+body.theme-light .stock-signal-pill.risk-growth {
+  color: #92400e;
+}
+
+.stock-company-name {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stock-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.stock-price {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.stock-day-change {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.stock-reason {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-main);
+  opacity: 0.9;
+}
+
+.stock-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.stock-show-more-btn {
+  margin-top: 10px;
+  width: 100%;
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  color: var(--text-muted);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.stock-show-more-btn:hover {
+  color: var(--text-main);
+  border-color: var(--color-primary);
+}
+
+body.theme-light .stock-show-more-btn {
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+.stock-inline-warning {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--color-warning);
+}
+
+.stock-disclaimer {
+  margin-top: 12px;
+  font-size: 11px;
+}
+
+
 
 
 

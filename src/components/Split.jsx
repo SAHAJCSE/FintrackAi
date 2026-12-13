@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import '../proFeatures.css';
 import { formatCurrency } from '../utils/finance';
+import { useToast } from './ToastProvider';
+import {
+  getTodayDateString,
+  validatePastOrTodayDate,
+  validatePositiveAmount,
+} from '../utils/validation';
 
 const seedGroups = [
   { id: 'group-flat', name: 'Flatmates', emoji: '🏠', members: ['You', 'Priya', 'Arjun'], expenses: [
@@ -37,6 +43,8 @@ function settleGroup(group) {
 const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2,7)}`;
 
 export default function Split() {
+  const { showToast } = useToast();
+  const todayStr = getTodayDateString();
   const [groups,setGroups]=useState(readGroups);
   const [activeId,setActiveId]=useState(readGroups()[0]?.id || null);
   const [showGroupForm,setShowGroupForm]=useState(false);
@@ -45,6 +53,7 @@ export default function Split() {
   const [membersText,setMembersText]=useState('');
   const [title,setTitle]=useState('');
   const [amount,setAmount]=useState('');
+  const [expenseDate,setExpenseDate]=useState(() => getTodayDateString());
   const [paidBy,setPaidBy]=useState('You');
   const [splitAmong,setSplitAmong]=useState([]);
   const [notice,setNotice]=useState('');
@@ -56,15 +65,22 @@ export default function Split() {
   const createGroup=e=>{
     e.preventDefault();
     const friends=[...new Set(membersText.split(',').map(x=>x.trim()).filter(Boolean))].filter(x=>x.toLowerCase()!=='you');
-    if(!groupName.trim() || !friends.length)return;
+    if(!groupName.trim()){showToast('Group name cannot be empty.','error');return;}
+    if(!friends.length){showToast('Please add at least one friend.','error');return;}
     const g={id:`group-${uid()}`,name:groupName.trim(),emoji:'👥',members:['You',...friends],expenses:[]};
     setGroups(prev=>[...prev,g]);setActiveId(g.id);setGroupName('');setMembersText('');setShowGroupForm(false);setShowExpenseForm(false);setSplitAmong(g.members);setPaidBy('You');
+    showToast(`Group "${g.name}" created.`,'success');
   };
   const addExpense=e=>{
-    e.preventDefault();const n=Number(amount);
-    if(!title.trim()||!Number.isFinite(n)||n<=0||!splitAmong.length)return;
-    setGroups(prev=>prev.map(g=>g.id===group.id?{...g,expenses:[{id:uid(),title:title.trim(),amount:n,paidBy,splitAmong,date:new Date().toISOString().slice(0,10)},...g.expenses]}:g));
-    setTitle('');setAmount('');setShowExpenseForm(false);setNotice('Expense added and balances updated.');setTimeout(()=>setNotice(''),2800);
+    e.preventDefault();
+    if(!title.trim()){showToast('Expense description cannot be empty.','error');return;}
+    const amountCheck=validatePositiveAmount(amount,'Expense amount');
+    if(!amountCheck.valid){showToast(amountCheck.error,'error');return;}
+    const dateCheck=validatePastOrTodayDate(expenseDate,'Expense date');
+    if(!dateCheck.valid){showToast(dateCheck.error,'error');return;}
+    if(!splitAmong.length){showToast('Select at least one person to split with.','error');return;}
+    setGroups(prev=>prev.map(g=>g.id===group.id?{...g,expenses:[{id:uid(),title:title.trim(),amount:amountCheck.value,paidBy,splitAmong,date:dateCheck.isoDate},...g.expenses]}:g));
+    setTitle('');setAmount('');setExpenseDate(getTodayDateString());setShowExpenseForm(false);setNotice('Expense added and balances updated.');showToast('Shared expense added.','success');setTimeout(()=>setNotice(''),2800);
   };
   const markPaid=t=>{
     setGroups(prev=>prev.map(g=>g.id===group.id?{...g,expenses:[{id:uid(),type:'settle',title:`${t.from} paid ${t.to}`,amount:t.amount,from:t.from,to:t.to,date:new Date().toISOString().slice(0,10)},...g.expenses]}:g));
@@ -79,7 +95,7 @@ export default function Split() {
   };
   return <main className="pf-page">
     <header className="pf-page-heading"><div><span className="pf-eyebrow">FRIENDS · TRIPS · FLATMATES</span><h1>Split the bill, not the friendship.</h1><p>Track shared expenses and see exactly who owes whom.</p></div><button className="btn-primary" onClick={()=>setShowGroupForm(v=>!v)}>{showGroupForm?'Cancel':'+ New group'}</button></header>
-    {showGroupForm&&<form className="pf-create-card" onSubmit={createGroup}><h2>Create a group</h2><div className="pf-form-grid"><label>Group name<input value={groupName} onChange={e=>setGroupName(e.target.value)} placeholder="e.g. Manali trip" required /></label><label>Friends (comma separated)<input value={membersText} onChange={e=>setMembersText(e.target.value)} placeholder="Riya, Karan, Sam" required /></label></div><p className="pf-helper">You are added automatically. Add at least one friend.</p><button className="btn-primary">Create group</button></form>}
+    {showGroupForm&&<form className="pf-create-card" onSubmit={createGroup} noValidate><h2>Create a group</h2><div className="pf-form-grid"><label>Group name<input value={groupName} onChange={e=>setGroupName(e.target.value)} placeholder="e.g. Manali trip" /></label><label>Friends (comma separated)<input value={membersText} onChange={e=>setMembersText(e.target.value)} placeholder="Riya, Karan, Sam" /></label></div><p className="pf-helper">You are added automatically. Add at least one friend.</p><button className="btn-primary">Create group</button></form>}
     <div className="pf-group-tabs">{groups.map(g=><button key={g.id} className={g.id===group?.id?'active':''} onClick={()=>{setActiveId(g.id);setShowExpenseForm(false);setSplitAmong(g.members);setPaidBy(g.members[0]);}}>{g.emoji} {g.name}</button>)}</div>
     {!group ? <div className="pf-empty-state"><h2>No groups yet</h2><p>Create a group to start splitting expenses.</p></div> : <>
       <section className="pf-summary-grid pf-split-summary"><div className="pf-summary-card"><span>Total shared spend</span><strong>{formatCurrency(total)}</strong><small>{group.expenses.filter(e=>e.type!=='settle').length} shared expenses</small></div><div className="pf-summary-card"><span>People in group</span><strong>{group.members.length}</strong><small>{group.members.join(' · ')}</small></div><div className="pf-summary-card"><span>Payments to settle</span><strong>{result.transfers.length}</strong><small>{result.transfers.length?'A few transfers can settle the group':'Everyone is settled up 🎉'}</small></div></section>
@@ -94,7 +110,7 @@ export default function Split() {
         </article>
       </section>
       <section className="pf-feature-card pf-expenses-card"><div className="pf-card-heading"><div><span className="pf-eyebrow">ACTIVITY</span><h2>Group expenses</h2></div><div className="pf-heading-actions"><button className="btn-secondary" onClick={()=>setShowExpenseForm(v=>!v)}>{showExpenseForm?'Cancel':'+ Add expense'}</button><button className="pf-delete-group" onClick={()=>{setGroups(prev=>prev.filter(g=>g.id!==group.id));setActiveId(groups.find(g=>g.id!==group.id)?.id||null);setShowExpenseForm(false);}}>Delete group</button></div></div>
-        {showExpenseForm&&<form className="pf-create-card pf-expense-form" onSubmit={addExpense}><div className="pf-form-grid"><label>What was it for?<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Dinner, cab, tickets…" required /></label><label>Amount (₹)<input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="1200" required /></label><label>Paid by<select value={paidBy} onChange={e=>setPaidBy(e.target.value)}>{group.members.map(m=><option key={m}>{m}</option>)}</select></label></div><div className="pf-members-picker"><strong>Split equally between</strong>{group.members.map(m=><label key={m}><input type="checkbox" checked={splitAmong.includes(m)} onChange={e=>setSplitAmong(prev=>e.target.checked?[...prev,m]:prev.filter(x=>x!==m))}/>{m}</label>)}</div>{!splitAmong.length&&<p className="pf-form-error">Select at least one person.</p>}<button className="btn-primary" type="submit">Save shared expense</button></form>}
+        {showExpenseForm&&<form className="pf-create-card pf-expense-form" onSubmit={addExpense} noValidate><div className="pf-form-grid"><label>What was it for?<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Dinner, cab, tickets…" /></label><label>Amount (₹)<input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="1200" /></label><label>Paid by<select value={paidBy} onChange={e=>setPaidBy(e.target.value)}>{group.members.map(m=><option key={m}>{m}</option>)}</select></label><label>Date<input type="date" max={todayStr} value={expenseDate} onChange={e=>setExpenseDate(e.target.value)} /></label></div><div className="pf-members-picker"><strong>Split equally between</strong>{group.members.map(m=><label key={m}><input type="checkbox" checked={splitAmong.includes(m)} onChange={e=>setSplitAmong(prev=>e.target.checked?[...prev,m]:prev.filter(x=>x!==m))}/>{m}</label>)}</div>{!splitAmong.length&&<p className="pf-form-error">Select at least one person.</p>}<button className="btn-primary" type="submit">Save shared expense</button></form>}
         {group.expenses.length===0?<p className="pf-empty-inline">No expenses yet. Add the first shared expense.</p>:<ul className="pf-expense-list">{group.expenses.map(e=><li key={e.id}><div className="pf-expense-icon">{e.type==='settle'?'✓':'↗'}</div><div className="pf-expense-info"><strong>{e.title}</strong><small>{e.type==='settle'?`Settlement · ${e.from} → ${e.to}`:`${e.paidBy} paid · split between ${e.splitAmong.join(', ')}`} · {e.date}</small></div><strong>{formatCurrency(e.amount)}</strong><button className="pf-icon-button" aria-label={`Delete ${e.title}`} onClick={()=>setGroups(prev=>prev.map(g=>g.id===group.id?{...g,expenses:g.expenses.filter(x=>x.id!==e.id)}:g))}>×</button></li>)}</ul>}
       </section>
     </>}

@@ -3,30 +3,25 @@
 // It receives the transactions list from App.jsx and shows only the first 5.
 // Each row shows the merchant name, category, date, and the amount.
 
-import React from 'react';
+import React, { useState } from 'react';
 import Panel from './Panel';
+import { formatCurrency } from '../utils/finance';
 
 function LatestTransactions({ transactions = [] }) {
-  // Show only the first 5 transactions.
-  // The newest ones are at the top of the list.
-  const latestTransactions = transactions.slice(0, 5);
+  const [showAll, setShowAll] = useState(false);
+  const latestTransactions = showAll ? transactions : transactions.slice(0, 5);
+  const hasMore = transactions.length > 5;
 
   return (
-    <Panel title="Latest transactions" action="Show more">
+    <Panel
+      title="Latest transactions"
+      action={hasMore ? (showAll ? 'Show less' : 'Show more') : undefined}
+      onAction={hasMore ? () => setShowAll((prev) => !prev) : undefined}
+    >
       <div className="list-container">
         {latestTransactions.map((transaction) => {
-          // Work out if this is income (positive) or an expense (negative).
           const isIncome = transaction.amount > 0;
-
-          // Format the amount with a + or - sign and the rupee symbol.
-          let formattedAmount;
-          if (isIncome) {
-            formattedAmount = '+₹' + transaction.amount;
-          } else {
-            formattedAmount = '-₹' + Math.abs(transaction.amount);
-          }
-
-          // Pick a green class for income and a red class for expenses.
+          const formattedAmount = formatCurrency(transaction.amount, true);
           const amountClass = isIncome ? 'text-success' : 'text-danger';
 
           return (

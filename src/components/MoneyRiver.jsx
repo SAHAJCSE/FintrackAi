@@ -216,7 +216,12 @@ export default function MoneyRiver({ transactions = [] }) {
       {/* Header section with Eyebrow and Month Switcher */}
       <div className="river-header-block">
         <div className="river-header-title-group">
-          <span className="river-eyebrow">WHERE IT ALL GOES</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="river-eyebrow">WHERE IT ALL GOES</span>
+            {!hasTx && month === '2026-10' && (
+              <span className="ft-badge ft-badge-demo">Demo data</span>
+            )}
+          </div>
           <h1 className="river-main-title">Your money river</h1>
         </div>
 

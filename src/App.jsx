@@ -4,8 +4,8 @@ import Login from './components/Login';
 import CreateAccount from './components/CreateAccount';
 import Sidebar from './components/Sidebar';
 import Panel from './components/Panel';
-import ListRow from './components/ListRow';
 import LatestTransactions from './components/LatestTransactions';
+import InvestmentSuggestions from './components/InvestmentSuggestions';
 import AddExpense from './components/AddExpense';
 import AiCoach from './components/AiCoach';
 import FinancialHealth from './components/FinancialHealth';
@@ -16,33 +16,13 @@ import Jars from './components/Jars';
 import Split from './components/Split';
 import MoneyRiver from './components/MoneyRiver';
 import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from './utils/finance';
+import { getTodayDateString } from './utils/validation';
 
-// AI insights
+// Sample AI insights (labeled with Demo data badge)
 const initialInsights = [
   'You spent 61% of your monthly budget. Nice pace — keep dining under ₹4,000.',
   'Dining out is 38% above your 3-month average this week.',
   'Moving ₹5,000 on payday keeps your savings goal on track.',
-];
-
-// Subscriptions
-const initialSubscriptions = [
-  { name: 'JioCinema Premium', note: 'Entertainment · renews 14 Oct', value: '₹149' },
-  { name: 'Cult.fit Gym', note: 'Fitness · renews 02 Oct', value: '₹1,499' },
-  { name: 'Hotstar Super', note: 'Not opened in 40 days', value: '₹299' },
-];
-
-// Bills
-const initialBills = [
-  { name: 'House Rent', note: 'Due 03 Oct', value: '₹14,539' },
-  { name: 'Electricity (BSES)', note: 'Due 09 Oct', value: '₹1,850' },
-  { name: 'Airtel Broadband', note: 'Due 17 Oct', value: '₹999' },
-];
-
-// Investments
-const initialInvestments = [
-  { name: 'Nifty 50 Index Fund', note: 'Balanced · moderate risk', value: '12.4% / yr', isPositive: true },
-  { name: 'Tata Digital India Fund', note: 'Growth · higher risk', value: '18.2% / yr', isPositive: true },
-  { name: 'HDFC Corporate Bond', note: 'Income · low risk', value: '7.1% / yr', isPositive: true },
 ];
 
 // Initial Transactions Dataset - calibrated to October 2026 reference figures
@@ -80,36 +60,9 @@ function App() {
     ? userEmail.trim().split('@')[0]
     : (userEmail || 'helloworld');
 
-  // Track which bills are paid or deleted
-  const [paidBills, setPaidBills] = useState(new Set());
-  const [deletedBills, setDeletedBills] = useState(new Set());
-  // Track which subscriptions are deleted
-  const [deletedSubscriptions, setDeletedSubscriptions] = useState(new Set());
-
   // Derive single-source-of-truth financial metrics
   const financialSummary = calculateFinancialSummary(transactions);
   const categoryTotals = getCategoryTotals(transactions);
-
-  // Derive bill reminders from transactions (Bills/Home category).
-  // Hide deleted bills and mark paid bills.
-  const billReminders = transactions
-    .filter((t) => (t.category === 'Bills' || t.category === 'Home' || t.merchant.toLowerCase().includes('rent')) && !deletedBills.has(t.id))
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .map((t) => ({
-      id: t.id,
-      name: t.merchant,
-      note: `Due ${new Date(t.date).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}`,
-      value: formatCurrency(t.amount),
-      paid: paidBills.has(t.id),
-    }));
-
-  // Bill actions
-  const markBillPaid = (id) => setPaidBills((prev) => new Set([...prev, id]));
-  const removeBill = (id) => setDeletedBills((prev) => new Set([...prev, id]));
-
-  // Subscription actions
-  const removeSubscription = (name) =>
-    setDeletedSubscriptions((prev) => new Set([...prev, name]));
 
   // Safe handler to append a new transaction object to transactions state array
   const handleAddTransaction = (newTx) => {
@@ -120,7 +73,7 @@ function App() {
         merchant: newTx.merchant || 'Expense',
         amount: typeof newTx.amount === 'number' ? newTx.amount : -Math.abs(Number(newTx.amount) || 0),
         category: newTx.category || 'Food',
-        date: newTx.date || new Date().toISOString().split('T')[0],
+        date: newTx.date || getTodayDateString(),
       };
       return [formattedTx, ...currentArr];
     });
@@ -674,7 +627,7 @@ function App() {
             </Panel>
 
             {/* AI Spending Insights */}
-            <Panel title="AI spending insights">
+            <Panel title="AI spending insights" badge="Demo data">
               <ul className="insights-list">
                 {initialInsights.map((text) => (
                   <li key={text} className="insight-item">
@@ -685,60 +638,15 @@ function App() {
               </ul>
             </Panel>
 
-            {/* Budget Prediction & Detected Subscriptions */}
-            <div className="two-cards-row">
-              <Panel title="Budget prediction">
-                <BudgetPrediction transactions={transactions} />
-              </Panel>
-
-              <Panel title="Detected subscriptions" action="Show more">
-              <div className="list-container">
-                {initialSubscriptions
-                  .filter((item) => !deletedSubscriptions.has(item.name))
-                  .map((item) => (
-                    <ListRow
-                      key={item.name}
-                      {...item}
-                      onDelete={() => removeSubscription(item.name)}
-                    />
-                  ))}
-              </div>
-                <p className="panel-footer-note">
-                  Cancel 1 unused subscription to save ₹299 a month.
-                </p>
-              </Panel>
-            </div>
+            {/* Budget Prediction */}
+            <Panel title="Budget prediction">
+              <BudgetPrediction transactions={transactions} />
+            </Panel>
           </div>
 
           {/* Right Column */}
           <div className="grid-right-col">
-            <Panel
-              title="Bill reminders"
-              action="Add bill"
-              onAction={() => {
-                setAddExpenseDefaultCategory('Bills');
-                setIsAddExpenseOpen(true);
-              }}
-            >
-              <div className="list-container">
-                {billReminders.map((item) => (
-                  <ListRow
-                    key={item.id}
-                    {...item}
-                    onPaid={() => markBillPaid(item.id)}
-                    onDelete={() => removeBill(item.id)}
-                  />
-                ))}
-              </div>
-            </Panel>
-
-            <Panel title="Investment suggestions">
-              <div className="list-container">
-                {initialInvestments.map((item) => (
-                  <ListRow key={item.name} {...item} />
-                ))}
-              </div>
-            </Panel>
+            <InvestmentSuggestions monthlySurplus={financialSummary.totalBalance} />
 
             <LatestTransactions transactions={transactions} />
           </div>
