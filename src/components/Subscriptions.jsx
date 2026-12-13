@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency } from '../utils/finance';
 import { translate } from '../utils/i18n';
+import { validateAmount, validateRequiredText, normalizeDateString } from '../utils/validation';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
 import '../proFeatures.css';
 
@@ -24,11 +25,13 @@ function Subscriptions({ onBackToDashboard }) {
   const finance = useFinance();
   const {
     subscriptions = [],
+    isDemoSubscriptions,
     addSubscription,
     updateSubscription,
     removeSubscription,
     toggleSubscriptionPause,
     renewSubscription,
+    showToast: globalToast,
     language,
   } = finance;
 
@@ -43,7 +46,6 @@ function Subscriptions({ onBackToDashboard }) {
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
-  const [toastMessage, setToastMessage] = useState('');
 
   // Form states
   const [formName, setFormName] = useState('');
@@ -55,9 +57,8 @@ function Subscriptions({ onBackToDashboard }) {
   const [formPaymentMethod, setFormPaymentMethod] = useState('UPI AutoPay');
   const [formColor, setFormColor] = useState('#3b82f6');
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 2500);
+  const showToast = (msg, type = 'success') => {
+    globalToast(msg, type);
   };
 
   const getMonthlyEquivalent = (sub) => {
@@ -180,13 +181,27 @@ function Subscriptions({ onBackToDashboard }) {
 
   const handleSaveSubscription = (e) => {
     e.preventDefault();
-    if (!formName.trim()) return;
-    const amountVal = Number(formAmount) || 0;
+    const nameCheck = validateRequiredText(formName, 'Service name');
+    if (!nameCheck.valid) {
+      showToast(nameCheck.error, 'error');
+      return;
+    }
+
+    const amountCheck = validateAmount(formAmount, 'Subscription amount');
+    if (!amountCheck.valid) {
+      showToast(amountCheck.error, 'error');
+      return;
+    }
+
+    if (formRenewalDate && !normalizeDateString(formRenewalDate)) {
+      showToast('Please enter a valid renewal date.', 'error');
+      return;
+    }
 
     const subPayload = {
-      name: formName.trim(),
+      name: nameCheck.value,
       category: formCategory,
-      amount: amountVal,
+      amount: amountCheck.value,
       cycle: formCycle,
       renewalDate: formRenewalDate,
       plan: formPlan || 'Standard',
@@ -199,10 +214,10 @@ function Subscriptions({ onBackToDashboard }) {
 
     if (editingSub) {
       updateSubscription(editingSub.id, subPayload);
-      showToast(`Updated ${subPayload.name}`);
+      showToast(`Updated ${subPayload.name}`, 'success');
     } else {
       addSubscription(subPayload);
-      showToast(`Added ${subPayload.name}`);
+      showToast(`Added ${subPayload.name}`, 'success');
     }
 
     setIsModalOpen(false);
@@ -232,17 +247,15 @@ function Subscriptions({ onBackToDashboard }) {
 
   return (
     <div className="sub-clean-container">
-      {/* Toast Feedback */}
-      {toastMessage && (
-        <div className="sub-toast-notification">
-          <span>✓</span> {toastMessage}
-        </div>
-      )}
-
       {/* 1. Clear Page Header */}
       <div className="sub-clean-header">
         <div>
-          <h1 className="sub-clean-title">Subscriptions</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 className="sub-clean-title">Subscriptions</h1>
+            {isDemoSubscriptions && (
+              <span className="demo-data-badge">Demo data</span>
+            )}
+          </div>
           <p className="sub-clean-desc">
             All your active memberships, streaming apps, and monthly bills in one place.
           </p>
@@ -691,7 +704,7 @@ function Subscriptions({ onBackToDashboard }) {
               </div>
             )}
 
-            <form onSubmit={handleSaveSubscription} className="sub-clean-form">
+            <form onSubmit={handleSaveSubscription} className="sub-clean-form" noValidate>
               <div className="sub-clean-form-row">
                 <div className="sub-clean-field flex-2">
                   <label htmlFor="modal-sub-name">Service Name *</label>

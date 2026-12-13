@@ -1,16 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency } from '../utils/finance';
+import { validateAmount, validateRequiredText } from '../utils/validation';
 import '../proFeatures.css';
 
 const COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
-const defaultStarterJars = [
-  { id: 'jar-emergency', name: 'Emergency fund', emoji: '🛡️', target: 50000, saved: 12500, color: COLORS[0] },
-  { id: 'jar-travel', name: 'Dream trip', emoji: '✈️', target: 30000, saved: 8400, color: COLORS[1] },
-  { id: 'jar-gadget', name: 'New gadget', emoji: '💻', target: 60000, saved: 18000, color: COLORS[2] },
-];
 
-function JarCard({ jar, onChange, onDelete, onDeposit }) {
+function JarCard({ jar, onChange, onDelete, onDeposit, showToast }) {
   const [custom, setCustom] = useState('');
   const pct = jar.target > 0 ? Math.min(100, Math.round((jar.saved / jar.target) * 100)) : 0;
 
@@ -24,9 +20,14 @@ function JarCard({ jar, onChange, onDelete, onDeposit }) {
 
   const submit = (e) => {
     e.preventDefault();
-    const amount = Number(custom);
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    handleDeposit(Math.round(amount));
+    const amountCheck = validateAmount(custom, 'Deposit amount');
+    if (!amountCheck.valid) {
+      showToast?.(amountCheck.error, 'error');
+      return;
+    }
+    const rounded = Math.round(amountCheck.value);
+    handleDeposit(rounded);
+    showToast?.(`Deposited ₹${rounded.toLocaleString('en-IN')} to ${jar.name}`, 'success');
     setCustom('');
   };
 
@@ -78,7 +79,7 @@ function JarCard({ jar, onChange, onDelete, onDeposit }) {
             ))}
           </div>
 
-          <form className="pf-inline-form" onSubmit={submit}>
+          <form className="pf-inline-form" onSubmit={submit} noValidate>
             <input
               aria-label={`Custom deposit for ${jar.name}`}
               type="number"
@@ -118,7 +119,9 @@ function JarCard({ jar, onChange, onDelete, onDeposit }) {
 
 export default function Jars() {
   const finance = useFinance();
-  const jars = finance?.jars || defaultStarterJars;
+  const jars = finance?.jars || [];
+  const isDemoJars = finance?.isDemoJars;
+  const showToast = finance?.showToast;
   const updateJar = finance?.updateJar;
   const depositToJar = finance?.depositToJar;
   const addJar = finance?.addJar;
@@ -157,20 +160,29 @@ export default function Jars() {
 
   const createJar = (e) => {
     e.preventDefault();
-    const cleanName = name.trim();
-    const goal = Number(target);
-    if (!cleanName || !Number.isFinite(goal) || goal <= 0) return;
+    const nameCheck = validateRequiredText(name, 'Jar name');
+    if (!nameCheck.valid) {
+      showToast?.(nameCheck.error, 'error');
+      return;
+    }
+
+    const targetCheck = validateAmount(target, 'Target amount');
+    if (!targetCheck.valid) {
+      showToast?.(targetCheck.error, 'error');
+      return;
+    }
 
     if (addJar) {
       addJar({
-        name: cleanName,
+        name: nameCheck.value,
         emoji,
-        target: goal,
+        target: targetCheck.value,
         saved: 0,
         color: COLORS[jars.length % COLORS.length],
       });
     }
 
+    showToast?.(`Created jar "${nameCheck.value}"`, 'success');
     setName('');
     setTarget('');
     setEmoji('🎯');
@@ -184,6 +196,7 @@ export default function Jars() {
           <div className="pf-eyebrow-row">
             <span className="pf-eyebrow">SAVE WITH PURPOSE</span>
             <span className="pf-sync-badge">⚡ Live Synced with Account</span>
+            {isDemoJars && <span className="demo-data-badge">Demo data</span>}
           </div>
           <h1>Your money jars</h1>
           <p>
@@ -219,7 +232,7 @@ export default function Jars() {
       </section>
 
       {showForm && (
-        <form className="pf-create-card" onSubmit={createJar}>
+        <form className="pf-create-card" onSubmit={createJar} noValidate>
           <h2>Create a savings jar</h2>
           <div className="pf-form-grid">
             <label>
@@ -277,6 +290,7 @@ export default function Jars() {
               onChange={handleJarChange}
               onDeposit={handleDeposit}
               onDelete={handleDeleteJar}
+              showToast={showToast}
             />
           ))}
         </section>

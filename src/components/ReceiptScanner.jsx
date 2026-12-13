@@ -1,41 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useFinance } from '../context/FinanceContext';
-
-// Mock recent scans data
-const initialRecentScans = [
-  {
-    id: 'scan-1',
-    merchant: 'Starbucks',
-    amount: '₹450',
-    category: 'Food & Dining',
-    date: '12 Sep 2026',
-    thumbnail: 'FD',
-  },
-  {
-    id: 'scan-2',
-    merchant: 'Amazon',
-    amount: '₹1,299',
-    category: 'Shopping',
-    date: '10 Sep 2026',
-    thumbnail: 'SH',
-  },
-  {
-    id: 'scan-3',
-    merchant: 'Uber',
-    amount: '₹320',
-    category: 'Transportation',
-    date: '08 Sep 2026',
-    thumbnail: 'TR',
-  },
-  {
-    id: 'scan-4',
-    merchant: 'Zomato',
-    amount: '₹620',
-    category: 'Food & Dining',
-    date: '05 Sep 2026',
-    thumbnail: 'FD',
-  },
-];
+import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
 
 function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
   const finance = useFinance();
@@ -47,16 +12,16 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
   const [isScanning, setIsScanning] = useState(false);
   const [hasScanned, setHasScanned] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [recentScans, setRecentScans] = useState(initialRecentScans);
-  const [toastMessage, setToastMessage] = useState('');
+  const [recentScans, setRecentScans] = useState([]);
+  const todayStr = getTodayDateString();
 
-  // Editable extracted details
+  // Editable receipt details (blank by default for new user input)
   const [extractedData, setExtractedData] = useState({
-    merchant: 'Starbucks',
-    date: '12 Sep 2026',
-    amount: '450',
+    merchant: '',
+    date: todayStr,
+    amount: '',
     category: 'Food & Dining',
-    paymentMethod: 'Credit Card',
+    paymentMethod: 'UPI / GPay',
   });
 
   const fileInputRef = useRef(null);
@@ -107,21 +72,20 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
     }
   };
 
-  // Trigger simulated scan
+  // Trigger receipt entry form after upload
   const handleStartScan = () => {
     setIsScanning(true);
     setTimeout(() => {
       setIsScanning(false);
       setHasScanned(true);
-      // Preset realistic mock data based on file name or defaults
       setExtractedData({
-        merchant: selectedFile?.name?.toLowerCase().includes('amazon') ? 'Amazon' : 'Starbucks',
-        date: '12 Sep 2026',
-        amount: '450',
+        merchant: '',
+        date: todayStr,
+        amount: '',
         category: 'Food & Dining',
-        paymentMethod: 'Credit Card',
+        paymentMethod: 'UPI / GPay',
       });
-    }, 1500);
+    }, 600);
   };
 
   // Handle mock photo take
@@ -198,31 +162,48 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
   // Save Expense
   const handleSaveExpense = (e) => {
     e.preventDefault();
-    const numericAmount = parseFloat(String(extractedData.amount).replace(/[^0-9.]/g, '')) || 450;
+    const merchantCheck = validateRequiredText(extractedData.merchant, 'Merchant');
+    if (!merchantCheck.valid) {
+      finance.showToast(merchantCheck.error, 'error');
+      return;
+    }
+
+    const cleanedAmount = String(extractedData.amount || '').replace(/[₹,\s]/g, '');
+    const amountCheck = validateAmount(cleanedAmount, 'Amount');
+    if (!amountCheck.valid) {
+      finance.showToast(amountCheck.error, 'error');
+      return;
+    }
+
+    const dateCheck = validateDate(extractedData.date, { allowFuture: false, required: true, label: 'Receipt date' });
+    if (!dateCheck.valid) {
+      finance.showToast(dateCheck.error, 'error');
+      return;
+    }
+
     const targetCategory = mapCategoryToTransaction(extractedData.category);
-    const txDate = formatTransactionDate(extractedData.date);
 
     if (handleAddExpenseAction) {
       handleAddExpenseAction({
-        merchant: extractedData.merchant || 'Scanned Receipt',
-        amount: -Math.abs(numericAmount),
+        merchant: merchantCheck.value,
+        amount: -Math.abs(amountCheck.value),
         category: targetCategory,
-        date: txDate,
+        date: dateCheck.value,
       });
     }
 
     // Add to local recent scans state array safely
     const newScanEntry = {
       id: `scan-${Date.now()}`,
-      merchant: extractedData.merchant || 'Scanned Receipt',
-      amount: `₹${numericAmount.toLocaleString('en-IN')}`,
+      merchant: merchantCheck.value,
+      amount: `₹${amountCheck.value.toLocaleString('en-IN')}`,
       category: extractedData.category || 'Food & Dining',
-      date: extractedData.date || 'Today',
+      date: dateCheck.value,
       thumbnail: getThumbnail(extractedData.category),
     };
 
     setRecentScans((prevScans) => [newScanEntry, ...prevScans]);
-    setToastMessage(`Expense for ${extractedData.merchant || 'Scanned Receipt'} saved successfully!`);
+    finance.showToast(`Expense for ${merchantCheck.value} saved successfully!`, 'success');
 
     // Automatically close the extracted details box & reset upload view
     setSelectedFile(null);
@@ -232,10 +213,6 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-
-    setTimeout(() => {
-      setToastMessage('');
-    }, 3500);
   };
 
   // Reset to scan another
@@ -260,14 +237,6 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
 
   return (
     <div className="receipt-scanner-container">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="scanner-toast">
-          <span className="toast-icon">✓</span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       {/* Navigation Header Action */}
       <div className="view-header-bar">
         {onToggleSidebar && (
@@ -462,7 +431,7 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
             <span className="extracted-tag font-medium">Demo values · Editable</span>
           </div>
 
-          <form className="extracted-form" onSubmit={handleSaveExpense}>
+          <form className="extracted-form" onSubmit={handleSaveExpense} noValidate>
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="merchant">Merchant</label>
@@ -480,22 +449,24 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
                 <label htmlFor="date">Date</label>
                 <input
                   id="date"
-                  type="text"
+                  type="date"
+                  max={todayStr}
                   value={extractedData.date}
                   onChange={(e) => handleInputChange('date', e.target.value)}
-                  placeholder="e.g. 12 Sep 2026"
                   required
                 />
               </div>
 
               <div className="form-group">
-                <label htmlFor="amount">Total Amount</label>
+                <label htmlFor="amount">Total Amount (₹)</label>
                 <input
                   id="amount"
-                  type="text"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
                   value={extractedData.amount}
                   onChange={(e) => handleInputChange('amount', e.target.value)}
-                  placeholder="e.g. ₹450"
+                  placeholder="e.g. 450"
                   required
                 />
               </div>
@@ -549,28 +520,34 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
         </div>
       )}
 
-      {/* Demo history */}
+      {/* Saved receipt entries (populated by user interaction) */}
       <div className="recent-scans-section">
-        <h2 className="section-title">Sample Receipt Entries</h2>
-        <div className="recent-scans-list">
-          {recentScans.map((scan) => (
-            <div key={scan.id} className="recent-scan-card">
-              <div className="scan-left">
-                <div className="scan-thumbnail">{scan.thumbnail}</div>
-                <div className="scan-info">
-                  <span className="scan-merchant">{scan.merchant}</span>
-                  <span className="scan-meta">
-                    {scan.category} • {scan.date}
-                  </span>
+        <h2 className="section-title" style={{ marginBottom: '12px' }}>Logged Receipt Entries</h2>
+        {recentScans.length === 0 ? (
+          <p style={{ color: 'var(--text-muted, #8e95a5)', fontSize: '13.5px' }}>
+            No receipts logged yet. Upload a receipt image above to record an expense.
+          </p>
+        ) : (
+          <div className="recent-scans-list">
+            {recentScans.map((scan) => (
+              <div key={scan.id} className="recent-scan-card">
+                <div className="scan-left">
+                  <div className="scan-thumbnail">{scan.thumbnail}</div>
+                  <div className="scan-info">
+                    <span className="scan-merchant">{scan.merchant}</span>
+                    <span className="scan-meta">
+                      {scan.category} • {scan.date}
+                    </span>
+                  </div>
+                </div>
+                <div className="scan-right">
+                  <span className="scan-amount">{scan.amount}</span>
+                  <span className="scan-status-badge">Processed</span>
                 </div>
               </div>
-              <div className="scan-right">
-                <span className="scan-amount">{scan.amount}</span>
-                <span className="scan-status-badge">Processed</span>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

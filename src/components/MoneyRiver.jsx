@@ -28,8 +28,10 @@ const SAVED_CONFIG = {
 const monthKey = (date) => String(date || '').slice(0, 7);
 
 export default function MoneyRiver({ transactions = [] }) {
-  // Default to October 2026 as shown in screenshot
-  const [month, setMonth] = useState('2026-10');
+  const [month, setMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [hoveredNode, setHoveredNode] = useState(null);
 
   // Filter transactions for current selected month
@@ -37,31 +39,13 @@ export default function MoneyRiver({ transactions = [] }) {
     return transactions.filter((t) => monthKey(t.date) === month);
   }, [transactions, month]);
 
-  // Fallback defaults matching Screenshot 2 if no transactions exist for the selected month yet
-  const hasTx = visible.length > 0;
-
   const income = useMemo(() => {
-    if (!hasTx && month === '2026-10') return 45000;
-    const inc = visible
+    return visible
       .filter((t) => Number(t.amount) > 0)
       .reduce((s, t) => s + Number(t.amount), 0);
-    return inc > 0 ? inc : 45000; // sensible fallback
-  }, [visible, hasTx, month]);
+  }, [visible]);
 
   const byCategory = useMemo(() => {
-    if (!hasTx && month === '2026-10') {
-      return {
-        Home: 14539,
-        Food: 3890,
-        Groceries: 2300,
-        Health: 1819,
-        Shopping: 1630,
-        Fun: 1627,
-        Transport: 1310,
-        Learning: 390,
-      };
-    }
-
     const map = {};
     visible
       .filter((t) => Number(t.amount) < 0)
@@ -74,7 +58,7 @@ export default function MoneyRiver({ transactions = [] }) {
         map[normCat] = (map[normCat] || 0) + Math.abs(Number(t.amount));
       });
     return map;
-  }, [visible, hasTx, month]);
+  }, [visible]);
 
   const expense = useMemo(() => {
     return Object.values(byCategory).reduce((s, v) => s + v, 0);

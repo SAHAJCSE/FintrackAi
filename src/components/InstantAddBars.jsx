@@ -16,8 +16,10 @@ export function parseNaturalLanguageTransaction(text = '') {
 
   const lower = trimmed.toLowerCase();
 
-  // 1. Detect Amount (handles 45k, 1.5k, 1,200, 450, etc.)
+  // 1. Detect Amount (handles negative check, 45k, 1.5k, 1,200, 450, etc.)
+  const negativeMatch = lower.match(/(?:^|\s)(?:₹|rs\.?|inr)?\s*-\s*\d+(?:,\d{3})*(?:\.\d+)?/);
   let amount = 0;
+  let hasNegativeAmount = Boolean(negativeMatch);
   const kMatch = lower.match(/(\d+(?:\.\d+)?)\s*k\b/i);
   const commaNumberMatch = lower.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?)/i);
   const standardNumberMatch = lower.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)/i);
@@ -30,15 +32,17 @@ export function parseNaturalLanguageTransaction(text = '') {
     amount = parseFloat(standardNumberMatch[1]);
   }
 
-  // 2. Detect Date
+  // 2. Detect Date (and flag future phrases like tomorrow / next week)
   const today = new Date();
-  let txDate = today.toISOString().split('T')[0];
+  const formatLocalYMD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let txDate = formatLocalYMD(today);
   let dateLabel = 'Today';
+  let hasFutureDate = /\b(?:tomorrow|next\s+week|next\s+month|in\s+\d+\s+days?)\b/i.test(lower);
 
   if (lower.includes('yesterday')) {
     const d = new Date(today);
     d.setDate(d.getDate() - 1);
-    txDate = d.toISOString().split('T')[0];
+    txDate = formatLocalYMD(d);
     dateLabel = 'Yesterday';
   } else {
     const daysAgoMatch = lower.match(/(\d+)\s*days?\s*ago/);
@@ -46,7 +50,7 @@ export function parseNaturalLanguageTransaction(text = '') {
       const days = parseInt(daysAgoMatch[1], 10);
       const d = new Date(today);
       d.setDate(d.getDate() - days);
-      txDate = d.toISOString().split('T')[0];
+      txDate = formatLocalYMD(d);
       dateLabel = `${days}d ago`;
     }
   }
@@ -185,12 +189,15 @@ export function parseNaturalLanguageTransaction(text = '') {
     date: txDate,
     dateLabel,
     isIncome,
+    hasNegativeAmount,
+    hasFutureDate,
   };
 }
 
 export default function InstantAddBar({ onAddTransaction }) {
   const finance = useFinance ? useFinance() : null;
   const dispatchAdd = onAddTransaction || finance?.addTransaction;
+  const showToast = finance?.showToast;
 
   const [inputText, setInputText] = useState('');
   const [isFormatting, setIsFormatting] = useState(false);
@@ -207,8 +214,27 @@ export default function InstantAddBar({ onAddTransaction }) {
   };
 
   const executeAdd = (textToAdd) => {
-    const result = parseNaturalLanguageTransaction(textToAdd || inputText);
-    if (!result || !result.displayAmount || result.displayAmount <= 0) {
+    const raw = (textToAdd !== undefined ? textToAdd : inputText).trim();
+    if (!raw) {
+      showToast?.('Please enter a transaction description and amount.', 'error');
+      return;
+    }
+
+    const result = parseNaturalLanguageTransaction(raw);
+    if (!result) {
+      showToast?.('Please enter a valid transaction.', 'error');
+      return;
+    }
+    if (result.hasNegativeAmount) {
+      showToast?.('Amount cannot be negative.', 'error');
+      return;
+    }
+    if (!result.displayAmount || result.displayAmount <= 0) {
+      showToast?.('Please enter a valid positive amount (e.g. "swiggy 450").', 'error');
+      return;
+    }
+    if (result.hasFutureDate) {
+      showToast?.('Transaction date cannot be in the future.', 'error');
       return;
     }
 
@@ -247,7 +273,6 @@ export default function InstantAddBar({ onAddTransaction }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
     executeAdd(inputText);
   };
 
@@ -281,7 +306,6 @@ export default function InstantAddBar({ onAddTransaction }) {
             type="submit"
             className="instant-add-submit-btn"
             title="Instant Add (Enter)"
-            disabled={!inputText.trim()}
             aria-label="Add transaction"
           >
             <svg
@@ -301,7 +325,7 @@ export default function InstantAddBar({ onAddTransaction }) {
       </form>
 
       {/* Live String Formatting Preview Banner (Shown while typing) */}
-      {parsed && parsed.displayAmount > 0 && !isFormatting && (
+      {parsed && parsed.displayAmount > 0 && !parsed.hasNegativeAmount && !parsed.hasFutureDate && !isFormatting && (
         <div className="instant-format-preview" aria-live="polite">
           <span className="format-preview-label">Parsing string:</span>
           <div className="format-preview-chips">

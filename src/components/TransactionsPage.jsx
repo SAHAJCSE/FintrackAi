@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { translate } from '../utils/i18n';
+import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
 
 // Standard transaction categories matching the application
 const CATEGORIES = [
@@ -23,21 +24,19 @@ function TransactionsPage() {
     updateTransaction,
     deleteTransaction,
     openAddExpense,
+    showToast,
     language,
   } = useFinance();
 
   const t = (text) => translate(text, language);
+  const todayStr = getTodayDateString();
 
   // Search & Date Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
 
-  // Toast feedback state
-  const [toastMessage, setToastMessage] = useState('');
-
-  const triggerToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 2500);
+  const triggerToast = (msg, type = 'success') => {
+    showToast(msg, type);
   };
 
   // Edit Modal State
@@ -76,7 +75,7 @@ function TransactionsPage() {
     setEditAmount(String(Math.abs(Number(tx.amount) || 0)));
     setEditType(isIncome ? 'income' : 'expense');
     setEditCategory(tx.category || (isIncome ? 'Income' : 'Food'));
-    setEditDate(tx.date || new Date().toISOString().split('T')[0]);
+    setEditDate(tx.date || todayStr);
   };
 
   const handleCloseEdit = () => {
@@ -88,32 +87,40 @@ function TransactionsPage() {
     e.preventDefault();
     if (!editingTransaction) return;
 
-    const trimmedMerchant = editMerchant.trim();
-    if (!trimmedMerchant) {
-      alert('Transaction name or merchant is required.');
+    const merchantCheck = validateRequiredText(editMerchant, 'Transaction name or merchant');
+    if (!merchantCheck.valid) {
+      triggerToast(merchantCheck.error, 'error');
       return;
     }
 
-    const numericAmount = Number(editAmount);
-    if (isNaN(numericAmount) || numericAmount <= 0) {
-      alert('Please enter a valid positive amount.');
+    const amountCheck = validateAmount(editAmount, 'Amount');
+    if (!amountCheck.valid) {
+      triggerToast(amountCheck.error, 'error');
+      return;
+    }
+
+    const dateCheck = validateDate(editDate, { allowFuture: false, required: true, label: 'Transaction date' });
+    if (!dateCheck.valid) {
+      triggerToast(dateCheck.error, 'error');
       return;
     }
 
     // Income is positive, expense is negative
-    const finalAmount = editType === 'income' ? Math.abs(numericAmount) : -Math.abs(numericAmount);
+    const finalAmount = editType === 'income'
+      ? Math.abs(amountCheck.value)
+      : -Math.abs(amountCheck.value);
     const finalCategory = editType === 'income' && (!editCategory || editCategory === 'Food')
       ? 'Income'
       : editCategory;
 
     updateTransaction(editingTransaction.id, {
-      merchant: trimmedMerchant,
+      merchant: merchantCheck.value,
       amount: finalAmount,
       category: finalCategory,
-      date: editDate || editingTransaction.date,
+      date: dateCheck.value,
     });
 
-    triggerToast(`Updated "${trimmedMerchant}" successfully`);
+    triggerToast(`Updated "${merchantCheck.value}" successfully`, 'success');
     handleCloseEdit();
   };
 
@@ -145,13 +152,6 @@ function TransactionsPage() {
 
   return (
     <div className="tx-page-container">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="tx-toast-notification">
-          <span>✓</span> {toastMessage}
-        </div>
-      )}
-
       {/* 1. Header */}
       <div className="tx-page-header">
         <div>
@@ -311,12 +311,12 @@ function TransactionsPage() {
 
                 return (
                   <tr key={tx.id} className="tx-row">
-                    <td>
+                    <td data-label="Merchant">
                       <div className="tx-merchant-wrap">
                         <span className="tx-merchant-name">{tx.merchant}</span>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Category">
                       <span
                         className="tx-category-badge"
                         style={{
@@ -328,20 +328,20 @@ function TransactionsPage() {
                         {tx.category || 'General'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Date">
                       <span className="tx-date-cell">{tx.date || '—'}</span>
                     </td>
-                    <td>
+                    <td data-label="Type">
                       <span className={`tx-type-badge ${isIncome ? 'type-income' : 'type-expense'}`}>
                         {isIncome ? 'Income' : 'Expense'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Amount">
                       <span className={`tx-amount-cell ${isIncome ? 'amount-income' : 'amount-expense'}`}>
                         {formattedAmount}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td data-label="Actions" className="tx-actions-cell">
                       <div className="tx-action-btn-group">
                         <button
                           type="button"
@@ -390,7 +390,7 @@ function TransactionsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="tx-modal-form">
+            <form onSubmit={handleSaveEdit} className="tx-modal-form" noValidate>
               {/* Type: Expense vs Income */}
               <div className="tx-form-group">
                 <label htmlFor="tx-edit-type">Transaction Type</label>
@@ -469,6 +469,7 @@ function TransactionsPage() {
                 <input
                   id="tx-edit-date"
                   type="date"
+                  max={todayStr}
                   required
                   className="tx-form-input"
                   value={editDate}

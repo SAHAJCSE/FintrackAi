@@ -9,31 +9,38 @@ function FinancialHealth({ transactions: propTransactions }) {
   const transactions = propTransactions || finance.transactions || [];
   const summary = calculateFinancialSummary(transactions);
 
+  const hasTransactions = transactions.length > 0;
+
   // SECTION 1: Dynamic Score Breakdown (Max 100 pts)
   // 1. Savings Rate (Max 40 pts)
   const savingsRate = summary.savingsRate || 0;
   let savingsPts = 0;
-  if (savingsRate >= 20) {
-    savingsPts = 35;
-  } else if (savingsRate > 0) {
-    savingsPts = Math.round((savingsRate / 20) * 35);
+  if (hasTransactions) {
+    if (savingsRate >= 20) {
+      savingsPts = 35;
+    } else if (savingsRate > 0) {
+      savingsPts = Math.round((savingsRate / 20) * 35);
+    }
   }
 
   // 2. Expense Control (Max 30 pts)
   const expenseRatio =
     summary.totalIncome > 0
       ? parseFloat(((summary.totalExpenses / summary.totalIncome) * 100).toFixed(1))
-      : 100;
+      : hasTransactions ? 100 : 0;
   let expensePts = 0;
-  if (expenseRatio <= 70) {
-    expensePts = 22;
-  } else if (expenseRatio < 100) {
-    expensePts = Math.round(((100 - expenseRatio) / 30) * 22);
+  if (hasTransactions) {
+    if (expenseRatio <= 70) {
+      expensePts = 22;
+    } else if (expenseRatio < 100) {
+      expensePts = Math.round(((100 - expenseRatio) / 30) * 22);
+    }
   }
 
   // 3. Cash Flow Stability (Max 30 pts)
-  // Ensures savingsPts + expensePts + cashFlowPts equals the displayed healthScore (e.g., 35 + 22 + 20 = 77)
-  const cashFlowPts = Math.max(0, summary.healthScore - savingsPts - expensePts);
+  const cashFlowPts = hasTransactions
+    ? Math.max(0, summary.healthScore - savingsPts - expensePts)
+    : 0;
   const savingsPct = summary.savingsRate.toFixed(1);
 
   return (
@@ -44,9 +51,13 @@ function FinancialHealth({ transactions: propTransactions }) {
           <span className="health-score-number">{summary.healthScore}</span>
           <span className="health-score-out-of">/ 100</span>
         </div>
-        <p className="health-badge text-success">+8 this month</p>
+        <p className={`health-badge ${!hasTransactions ? '' : summary.healthScore >= 75 ? 'text-success' : summary.healthScore >= 50 ? '' : 'text-danger'}`}>
+          {!hasTransactions ? t('No data yet') : summary.healthScore >= 75 ? t('Strong') : summary.healthScore >= 50 ? t('Moderate') : t('Needs attention')}
+        </p>
         <p className="health-note">
-          {summary.healthScore >= 75
+          {!hasTransactions
+            ? t('Record your first income or expense to see your financial health score.')
+            : summary.healthScore >= 75
             ? t('Strong — savings and cash flow look healthy.')
             : summary.healthScore >= 50
             ? t('Moderate — monitor your dining and discretionary expenses.')
@@ -59,7 +70,7 @@ function FinancialHealth({ transactions: propTransactions }) {
         <div className="progress-bar-container">
           <div
             className="progress-bar-fill"
-            style={{ width: `${Math.min(Math.max(summary.healthScore, 5), 100)}%` }}
+            style={{ width: `${!hasTransactions ? 0 : Math.min(Math.max(summary.healthScore, 5), 100)}%` }}
           />
         </div>
       </div>

@@ -19,6 +19,7 @@ const navItems = [
   { label: 'Split Bills', title: 'Track and split shared group expenses', page: 'split', path: '/split', icon: 'split', action: 'onSplitClick' },
   { label: 'Subscriptions', title: 'Manage all subscriptions & recurring payments', page: 'subscriptions', path: '/subscriptions', icon: 'subscription', action: 'onSubscriptionsClick' },
   { label: 'Instant Add', title: 'Instant natural language transaction add', page: 'instant-add', path: '/instant-add', icon: 'zap', action: 'onInstantAddClick' },
+  { label: 'Profile', title: 'View profile & skyline activity', page: 'profile', path: '/profile', icon: 'user', action: 'onProfileClick' },
 ];
 
 function NavIcon({ name }) {
@@ -37,6 +38,7 @@ function NavIcon({ name }) {
     split: <><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></>,
     subscription: <><rect x="2" y="5" width="20" height="14" rx="2.5" /><line x1="2" y1="10" x2="22" y2="10" /><path d="M6 15h4" /><circle cx="17" cy="15" r="1.5" /></>,
     zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+    user: <><circle cx="12" cy="7" r="4" /><path d="M5.5 21a8.5 8.5 0 0 1 13 0" /></>,
   };
 
   return (
@@ -101,28 +103,39 @@ function Sidebar(props) {
     onSplitClick,
     onSubscriptionsClick,
     onInstantAddClick,
+    onProfileClick: props.onProfileClick || (() => finance.navigateTo('profile', '/profile')),
   };
 
   return (
     <aside className={`sidebar ${!isVisible ? 'sidebar-hidden' : ''} ${isOpenMobile ? 'mobile-open' : ''}`}>
       <div className="sidebar-top">
-        <Link to="/dashboard" className="sidebar-brand" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <Link to="/dashboard" className="sidebar-brand" style={{ textDecoration: 'none', color: 'inherit' }} onClick={() => onCloseMobile?.()}>
           <div className="sidebar-logo">FT</div>
           <span>FinTrack</span>
         </Link>
-        <button
-          type="button"
-          className="sidebar-theme-toggle"
-          onClick={onToggleTheme}
-          title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-        >
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-            {theme === 'dark'
-              ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>
-              : <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />}
-          </svg>
-        </button>
+        <div className="sidebar-top-actions">
+          <button
+            type="button"
+            className="sidebar-theme-toggle"
+            onClick={onToggleTheme}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+              {theme === 'dark'
+                ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></>
+                : <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />}
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="sidebar-mobile-close"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <nav className="sidebar-nav">

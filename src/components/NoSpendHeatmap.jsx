@@ -3,6 +3,7 @@ import './NoSpendHeatmap.css';
 import { formatCurrency } from '../utils/finance';
 import { useFinance } from '../context/FinanceContext';
 import { translate } from '../utils/i18n';
+import { validateAmount, validateDate } from '../utils/validation';
 
 // Helper to format Date to YYYY-MM-DD
 function formatDateKey(date) {
@@ -165,17 +166,27 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
   // Handle adding an expense to the selected date
   const handleSaveExpense = (e) => {
     e.preventDefault();
-    const val = parseFloat(newAmount);
-    if (isNaN(val) || val <= 0) return;
+    const dateCheck = validateDate(selectedDate, { allowFuture: false, required: true, label: 'Expense date' });
+    if (!dateCheck.valid) {
+      finance.showToast(dateCheck.error, 'error');
+      return;
+    }
+
+    const amountCheck = validateAmount(newAmount, 'Amount');
+    if (!amountCheck.valid) {
+      finance.showToast(amountCheck.error, 'error');
+      return;
+    }
 
     const newTx = {
       merchant: newMerchant.trim() || 'Expense',
-      amount: -Math.abs(val),
+      amount: -Math.abs(amountCheck.value),
       category: newCategory,
-      date: selectedDate,
+      date: dateCheck.value,
     };
 
     onAddExpense(newTx);
+    finance.showToast(`Logged ${newTx.merchant} (₹${amountCheck.value.toLocaleString('en-IN')})`, 'success');
 
     setNewAmount('');
     setNewMerchant('');
@@ -615,7 +626,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
               + {t('Log Expense')} · {selectedDate}
             </button>
           ) : (
-            <form onSubmit={handleSaveExpense} className="ns-add-expense-form">
+            <form onSubmit={handleSaveExpense} className="ns-add-expense-form" noValidate>
               <span className="ns-form-title">{t('Log Expense')} · {selectedDate}</span>
               <div className="ns-form-row">
                 <input
@@ -624,7 +635,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
                   className="ns-form-input"
                   value={newAmount}
                   onChange={(e) => setNewAmount(e.target.value)}
-                  min="1"
+                  min="0.01"
                   step="any"
                   required
                   autoFocus

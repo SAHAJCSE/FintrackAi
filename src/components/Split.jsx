@@ -1,34 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { formatCurrency } from '../utils/finance';
+import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
 import '../proFeatures.css';
-
-const defaultSeedGroups = [
-  {
-    id: 'group-flat',
-    name: 'Flatmates',
-    emoji: '🏠',
-    members: ['You', 'Priya', 'Arjun'],
-    expenses: [
-      { id: 'e1', title: 'Groceries', amount: 1800, paidBy: 'You', splitAmong: ['You', 'Priya', 'Arjun'], date: '2026-10-20' },
-      { id: 'e2', title: 'Wi-Fi bill', amount: 1200, paidBy: 'Priya', splitAmong: ['You', 'Priya', 'Arjun'], date: '2026-10-21' },
-    ],
-  },
-  {
-    id: 'group-trip',
-    name: 'Weekend trip',
-    emoji: '🏖️',
-    members: ['You', 'Kabir', 'Neha'],
-    expenses: [],
-  },
-];
 
 function readLocalGroups() {
   try {
     const value = localStorage.getItem('fintrack-pro-split');
-    return value ? JSON.parse(value) : defaultSeedGroups;
+    return value ? JSON.parse(value) : [];
   } catch {
-    return defaultSeedGroups;
+    return [];
   }
 }
 
@@ -90,6 +71,9 @@ export default function Split() {
   const contextGroups = finance?.splitGroups;
   const setContextGroups = finance?.setSplitGroups;
   const addTransaction = finance?.addTransaction;
+  const showToast = finance?.showToast;
+  const isDemoSplit = finance?.isDemoSplit;
+  const todayStr = getTodayDateString();
 
   const [localGroups, setLocalGroups] = useState(readLocalGroups);
   const groups = contextGroups || localGroups;
@@ -102,6 +86,7 @@ export default function Split() {
   const [membersText, setMembersText] = useState('');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
+  const [expenseDate, setExpenseDate] = useState(todayStr);
   const [paidBy, setPaidBy] = useState('You');
   const [splitAmong, setSplitAmong] = useState([]);
   const [notice, setNotice] = useState('');
@@ -131,6 +116,12 @@ export default function Split() {
 
   const createGroup = (e) => {
     e.preventDefault();
+    const nameCheck = validateRequiredText(groupName, 'Group name');
+    if (!nameCheck.valid) {
+      showToast?.(nameCheck.error, 'error');
+      return;
+    }
+
     const friends = [
       ...new Set(
         membersText
@@ -140,11 +131,14 @@ export default function Split() {
       ),
     ].filter((x) => x.toLowerCase() !== 'you');
 
-    if (!groupName.trim() || !friends.length) return;
+    if (!friends.length) {
+      showToast?.('Add at least one friend to create a split group.', 'error');
+      return;
+    }
 
     const g = {
       id: `group-${uid()}`,
-      name: groupName.trim(),
+      name: nameCheck.value,
       emoji: '👥',
       members: ['You', ...friends],
       expenses: [],
@@ -158,22 +152,41 @@ export default function Split() {
     setShowExpenseForm(false);
     setSplitAmong(g.members);
     setPaidBy('You');
-    setNotice(`Group "${g.name}" created.`);
-    setTimeout(() => setNotice(''), 2800);
+    showToast?.(`Group "${g.name}" created.`, 'success');
   };
 
   const addExpense = (e) => {
     e.preventDefault();
-    const n = Number(amount);
-    if (!title.trim() || !Number.isFinite(n) || n <= 0 || !splitAmong.length) return;
+    const titleCheck = validateRequiredText(title, 'Expense description');
+    if (!titleCheck.valid) {
+      showToast?.(titleCheck.error, 'error');
+      return;
+    }
+
+    const amountCheck = validateAmount(amount, 'Amount');
+    if (!amountCheck.valid) {
+      showToast?.(amountCheck.error, 'error');
+      return;
+    }
+
+    const dateCheck = validateDate(expenseDate, { allowFuture: false, required: true, label: 'Expense date' });
+    if (!dateCheck.valid) {
+      showToast?.(dateCheck.error, 'error');
+      return;
+    }
+
+    if (!splitAmong.length) {
+      showToast?.('Select at least one person to split with.', 'error');
+      return;
+    }
 
     const expenseItem = {
       id: uid(),
-      title: title.trim(),
-      amount: n,
+      title: titleCheck.value,
+      amount: amountCheck.value,
       paidBy,
       splitAmong,
-      date: new Date().toISOString().slice(0, 10),
+      date: dateCheck.value,
     };
 
     setGroups((prev) =>
@@ -190,18 +203,18 @@ export default function Split() {
     // Live Sync: If "You" paid for the expense, log it to the app's real transactions
     if (paidBy === 'You' && addTransaction) {
       addTransaction({
-        merchant: `${title.trim()} (${group.name})`,
-        amount: -n,
+        merchant: `${titleCheck.value} (${group.name})`,
+        amount: -amountCheck.value,
         category: 'Bills',
-        date: new Date().toISOString().slice(0, 10),
+        date: dateCheck.value,
       });
     }
 
     setTitle('');
     setAmount('');
+    setExpenseDate(todayStr);
     setShowExpenseForm(false);
-    setNotice('Expense recorded and balances updated.');
-    setTimeout(() => setNotice(''), 2800);
+    showToast?.('Expense recorded and balances updated.', 'success');
   };
 
   const markPaid = (t) => {
@@ -271,6 +284,7 @@ export default function Split() {
           <div className="pf-eyebrow-row">
             <span className="pf-eyebrow">FRIENDS · TRIPS · FLATMATES</span>
             <span className="pf-sync-badge">⚡ Live Synced with Account</span>
+            {isDemoSplit && <span className="demo-data-badge">Demo data</span>}
           </div>
           <h1>Split the bill, not the friendship.</h1>
           <p>
@@ -288,7 +302,7 @@ export default function Split() {
       </header>
 
       {showGroupForm && (
-        <form className="pf-create-card" onSubmit={createGroup}>
+        <form className="pf-create-card" onSubmit={createGroup} noValidate>
           <h2>Create a group</h2>
           <div className="pf-form-grid">
             <label>
@@ -522,7 +536,7 @@ export default function Split() {
             </div>
 
             {showExpenseForm && (
-              <form className="pf-create-card pf-expense-form" onSubmit={addExpense}>
+              <form className="pf-create-card pf-expense-form" onSubmit={addExpense} noValidate>
                 <div className="pf-form-grid">
                   <label>
                     What was it for?
@@ -542,6 +556,16 @@ export default function Split() {
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="1200"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Date
+                    <input
+                      type="date"
+                      max={todayStr}
+                      value={expenseDate}
+                      onChange={(e) => setExpenseDate(e.target.value)}
                       required
                     />
                   </label>

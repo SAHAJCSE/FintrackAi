@@ -25,6 +25,10 @@ import Subscriptions from './components/Subscriptions';
 import TransactionsPage from './components/TransactionsPage';
 import ShortcutsModal from './components/ShortcutsModal';
 import ShortcutsPage from './components/ShortcutsPage';
+import StockSuggestionsPanel from './components/StockSuggestionsPanel';
+import ToastContainer from './components/ToastContainer';
+import MobileBottomNav from './components/MobileBottomNav';
+import ProfilePage from './components/ProfilePage';
 import { formatCurrency } from './utils/finance';
 import { translate } from './utils/i18n';
 
@@ -57,12 +61,9 @@ function App() {
     deleteTransaction,
     financialSummary,
     spendingCategories,
-    billReminders,
     subscriptions,
-    investments,
+    isDemoSubscriptions,
     insights,
-    markBillPaid,
-    removeBill,
     removeSubscription,
 
     currentUser,
@@ -92,14 +93,12 @@ function App() {
   } = useFinance();
   const t = (text) => translate(text, language);
 
-  // Global Keyboard Shortcuts (working across all tabs and views)
   useEffect(() => {
     const handleKeyDown = (event) => {
       const target = event.target;
       const isTyping = target instanceof HTMLElement
         && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-      // Dismiss modals with Escape even if typing
       if (event.key === 'Escape') {
         if (isShortcutsModalOpen) {
           closeShortcutsModal();
@@ -119,7 +118,6 @@ function App() {
       const isAlt = event.altKey;
       const isShift = event.shiftKey;
 
-      // 1. Showcase all shortcuts on dedicated Shortcuts page: '?' (Shift+/) or Ctrl+K or Ctrl+/
       if (
         (key === '?' || (isShift && (key === '/' || code === 'Slash'))) ||
         (isCtrl && (key === 'k' || code === 'KeyK')) ||
@@ -140,10 +138,8 @@ function App() {
         code === keyName
       );
 
-      // Modifier combo for tab switching: (Ctrl+Alt) OR (Alt alone) OR (Ctrl+Shift)
       const isCombo = (isCtrl && isAlt) || (isAlt && !isCtrl) || (isCtrl && isShift);
 
-      // If not logged in, any internal tab shortcut routes to login
       if (!isLoggedIn) {
         if (isCombo && (isKey('d') || isKey('s') || isKey('h') || isKey('b') || isKey('a') || isKey('c') || isKey('v') || isKey('m') || isKey('j') || isKey('p') || isKey('u') || isKey('i'))) {
           event.preventDefault();
@@ -152,7 +148,6 @@ function App() {
         return;
       }
 
-      // Tab 1: Dashboard (Ctrl+Alt+D, Alt+D, Alt+1)
       if ((isCombo && isKey('d')) || (isAlt && (key === '1' || code === 'Digit1'))) {
         event.preventDefault();
         navigateTo('dashboard', '/dashboard');
@@ -160,7 +155,6 @@ function App() {
         return;
       }
 
-      // Tab 2: Receipt Scanner (Ctrl+Alt+S, Alt+S, Alt+2)
       if ((isCombo && isKey('s')) || (isAlt && (key === '2' || code === 'Digit2'))) {
         event.preventDefault();
         navigateTo('scanner', '/receipt-scanner');
@@ -168,7 +162,6 @@ function App() {
         return;
       }
 
-      // Tab 3: Financial Health (Ctrl+Alt+H, Alt+H, Alt+3)
       if ((isCombo && isKey('h')) || (isAlt && (key === '3' || code === 'Digit3'))) {
         event.preventDefault();
         navigateTo('health', '/health');
@@ -176,7 +169,6 @@ function App() {
         return;
       }
 
-      // Tab 4: Budget (Ctrl+Alt+B, Alt+B, Alt+4)
       if ((isCombo && isKey('b')) || (isAlt && (key === '4' || code === 'Digit4'))) {
         event.preventDefault();
         navigateTo('budget', '/budget');
@@ -184,7 +176,6 @@ function App() {
         return;
       }
 
-      // Tab 5: AI Coach (Ctrl+Alt+A, Alt+A, Alt+5)
       if ((isCombo && isKey('a')) || (isAlt && (key === '5' || code === 'Digit5'))) {
         event.preventDefault();
         navigateTo('aicoach', '/ai-coach');
@@ -192,7 +183,6 @@ function App() {
         return;
       }
 
-      // Tab 6: Activity Calendar / No-Spend Heatmap (Ctrl+Alt+C, Alt+C, Alt+6)
       if ((isCombo && isKey('c')) || (isAlt && (key === '6' || code === 'Digit6'))) {
         event.preventDefault();
         navigateTo('nospend', '/no-spend');
@@ -200,7 +190,6 @@ function App() {
         return;
       }
 
-      // Tab 7: Voice Finance (Ctrl+Alt+V, Alt+V, Alt+7)
       if ((isCombo && isKey('v')) || (isAlt && (key === '7' || code === 'Digit7'))) {
         event.preventDefault();
         navigateTo('voice', '/voice-finance');
@@ -208,7 +197,6 @@ function App() {
         return;
       }
 
-      // Tab 8: Money River (Ctrl+Alt+M, Alt+M, Alt+8)
       if ((isCombo && isKey('m')) || (isAlt && (key === '8' || code === 'Digit8'))) {
         event.preventDefault();
         navigateTo('river', '/money-river');
@@ -216,7 +204,6 @@ function App() {
         return;
       }
 
-      // Tab 9: Money Jars (Ctrl+Alt+J, Alt+J, Alt+9)
       if ((isCombo && isKey('j')) || (isAlt && (key === '9' || code === 'Digit9'))) {
         event.preventDefault();
         navigateTo('jars', '/jars');
@@ -224,7 +211,6 @@ function App() {
         return;
       }
 
-      // Tab 10: Split Bills (Ctrl+Alt+P, Alt+P, Alt+0)
       if ((isCombo && isKey('p')) || (isAlt && (key === '0' || code === 'Digit0'))) {
         event.preventDefault();
         navigateTo('split', '/split');
@@ -232,7 +218,6 @@ function App() {
         return;
       }
 
-      // Tab 11: Subscriptions (Ctrl+Alt+U, Alt+U)
       if (isCombo && isKey('u')) {
         event.preventDefault();
         navigateTo('subscriptions', '/subscriptions');
@@ -240,7 +225,6 @@ function App() {
         return;
       }
 
-      // Tab 12: Instant Add NLP (Ctrl+Alt+I, Alt+I)
       if (isCombo && isKey('i')) {
         event.preventDefault();
         navigateTo('instant-add', '/instant-add');
@@ -248,7 +232,6 @@ function App() {
         return;
       }
 
-      // All Shortcuts Directory (Ctrl+Alt+K)
       if (isCombo && isKey('k')) {
         event.preventDefault();
         navigateTo('shortcuts', '/shortcuts');
@@ -256,7 +239,6 @@ function App() {
         return;
       }
 
-      // Home landing page (Ctrl+Alt+Backspace)
       if (isCombo && (key === 'backspace' || code === 'Backspace')) {
         event.preventDefault();
         navigateTo('home', '/');
@@ -264,21 +246,18 @@ function App() {
         return;
       }
 
-      // Quick Add Transaction: "+" or "="
       if (key === '+' || key === '=') {
         event.preventDefault();
         openAddExpense('Food');
         return;
       }
 
-      // Toggle Left Sidebar: Ctrl+B or Alt+B (without shift)
       if ((isCtrl && !isShift && isKey('b')) || (isAlt && !isCtrl && !isShift && key === 'b')) {
         event.preventDefault();
         toggleSidebar();
         return;
       }
 
-      // Toggle Theme: Ctrl+T or Alt+T
       if (isCombo && isKey('t')) {
         event.preventDefault();
         toggleTheme();
@@ -302,7 +281,6 @@ function App() {
     toggleTheme,
   ]);
 
-  // Common navigation handlers for Sidebar (Authenticated session)
   const sidebarProps = {
     activePage: activePage === 'home' ? 'home' : (activePage === 'dashboard' ? 'dashboard' : activePage),
     theme,
@@ -324,6 +302,7 @@ function App() {
     onSubscriptionsClick: () => navigateTo('subscriptions', '/subscriptions'),
     onInstantAddClick: () => navigateTo('instant-add', '/instant-add'),
     onVoiceFinanceClick: () => navigateTo('voice', '/voice-finance'),
+    onProfileClick: () => navigateTo('profile', '/profile'),
     onLogout: logout,
   };
 
@@ -347,7 +326,6 @@ function App() {
       <Sidebar {...sidebarProps} />
 
       <main className="main-content">
-        {/* Top Header */}
         <header className="dashboard-header">
           <div className="header-left">
             <button
@@ -369,9 +347,9 @@ function App() {
             </button>
             <div>
               <h1 className="header-title">
-                {t('Welcome back')}, {currentUser?.name?.split(' ')[0] || 'Rohan'}!
+                {t('Welcome back')}, {currentUser?.name?.split(' ')[0] || 'there'}!
               </h1>
-              <p className="header-subtitle">{t('Your AI financial coach — October overview')}</p>
+              <p className="header-subtitle">{t('Your AI financial coach — Financial overview')}</p>
             </div>
           </div>
 
@@ -390,31 +368,46 @@ function App() {
           </div>
         </header>
 
-        {/* Dashboard Instant Add NLP Bar */}
         <div className="dashboard-instant-add-banner">
           <InstantAddBars onAddTransaction={addTransaction} />
         </div>
 
-        {/* Dashboard Grid */}
         <div className="dashboard-grid">
-          {/* Left / Middle Columns */}
           <div className="grid-left-col">
             <div className="two-cards-row">
               <Panel title={t('Financial health score')} action={t('Read all')} onAction={() => navigateTo('health', '/health')}>
                 <div className="score-row">
                   <span className="score-number">{financialSummary.healthScore}</span>
-                  <span className="score-badge text-success">+8 this month</span>
+                  <span className={`score-badge ${
+                    transactions.length === 0
+                      ? ''
+                      : financialSummary.healthScore >= 75
+                        ? 'text-success'
+                        : financialSummary.healthScore >= 50
+                          ? ''
+                          : 'text-danger'
+                  }`}>
+                    {transactions.length === 0
+                      ? t('No data yet')
+                      : financialSummary.healthScore >= 75
+                        ? t('Strong')
+                        : financialSummary.healthScore >= 50
+                          ? t('Moderate')
+                          : t('Needs attention')}
+                  </span>
                 </div>
                 <div className="progress-bar-container">
                   <div
                     className="progress-bar-fill"
-                    style={{ width: `${Math.min(Math.max(financialSummary.healthScore, 5), 100)}%` }}
+                    style={{ width: `${transactions.length === 0 ? 0 : Math.min(Math.max(financialSummary.healthScore, 5), 100)}%` }}
                   ></div>
                 </div>
                 <p className="score-note">
-                  {financialSummary.healthScore >= 75
-                    ? 'Strong — savings and cash flow look healthy.'
-                    : 'Moderate — monitor discretionary spending.'}
+                  {transactions.length === 0
+                    ? 'Add your first income or expense to calculate your score.'
+                    : financialSummary.healthScore >= 75
+                      ? 'Strong — savings and cash flow look healthy.'
+                      : 'Moderate — monitor discretionary spending.'}
                 </p>
               </Panel>
 
@@ -439,7 +432,7 @@ function App() {
               </Panel>
             </div>
 
-            <Panel title={t('Spending Overview')} action="Last 3 Months">
+            <Panel title={t('Spending Overview')} action="All recorded">
               <div className="spending-overview-grid">
                 {spendingCategories.map((cat) => (
                   <SpendingCard key={cat.id} {...cat} />
@@ -465,51 +458,40 @@ function App() {
 
               <Panel
                 title={t('Detected subscriptions')}
+                badge={isDemoSubscriptions ? 'Demo data' : undefined}
                 action={t('Show more')}
                 onAction={() => navigateTo('subscriptions', '/subscriptions')}
               >
                 <div className="list-container">
-                  {subscriptions.map((item) => (
-                    <ListRow
-                      key={item.id || item.name}
-                      {...item}
-                      onDelete={() => removeSubscription(item.id || item.name)}
-                    />
-                  ))}
+                  {subscriptions.length === 0 ? (
+                    <p className="panel-footer-note" style={{ marginTop: 0 }}>
+                      No subscriptions added yet. Add your recurring bills to track monthly costs.
+                    </p>
+                  ) : (
+                    subscriptions.slice(0, 5).map((item) => (
+                      <ListRow
+                        key={item.id || item.name}
+                        {...item}
+                        onDelete={() => removeSubscription(item.id || item.name)}
+                      />
+                    ))
+                  )}
                 </div>
-                <p className="panel-footer-note">
-                  Cancel 1 unused subscription to save ₹299 a month.
-                </p>
+                {(() => {
+                  const unused = subscriptions.find((s) => s.status === 'unused');
+                  if (!unused) return null;
+                  return (
+                    <p className="panel-footer-note">
+                      Cancel unused {unused.name} to save ₹{Number(unused.amount || 0).toLocaleString('en-IN')} a month.
+                    </p>
+                  );
+                })()}
               </Panel>
             </div>
           </div>
 
-          {/* Right Column */}
           <div className="grid-right-col">
-            <Panel
-              title={t('Bill reminders')}
-              action={t('Add bill')}
-              onAction={() => openAddExpense('Bills')}
-            >
-              <div className="list-container">
-                {billReminders.map((item) => (
-                  <ListRow
-                    key={item.id}
-                    {...item}
-                    onPaid={() => markBillPaid(item.id)}
-                    onDelete={() => removeBill(item.id)}
-                  />
-                ))}
-              </div>
-            </Panel>
-
-            <Panel title={t('Investment suggestions')}>
-              <div className="list-container">
-                {investments.map((item) => (
-                  <ListRow key={item.name} {...item} />
-                ))}
-              </div>
-            </Panel>
+            <StockSuggestionsPanel />
 
             <LatestTransactions transactions={transactions} />
           </div>
@@ -520,6 +502,7 @@ function App() {
 
   return (
     <>
+      <ToastContainer />
       {isAddExpenseOpen && (
         <AddExpense
           onClose={closeAddExpense}
@@ -534,7 +517,6 @@ function App() {
       )}
 
       <Routes>
-        {/* Public Landing */}
         <Route
           path="/"
           element={
@@ -570,7 +552,6 @@ function App() {
         />
         <Route path="/home" element={<Navigate to="/" replace />} />
 
-        {/* Auth routes */}
         <Route
           path="/login"
           element={
@@ -609,7 +590,6 @@ function App() {
           }
         />
 
-        {/* Authenticated Feature routes */}
         <Route
           path="/dashboard"
           element={
@@ -1029,8 +1009,22 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute>
+              {renderWithSidebar(
+                'profile-page-wrapper',
+                'profile-page-main',
+                <ProfilePage
+                  onBackToDashboard={() => navigateTo('dashboard', '/dashboard')}
+                  onToggleSidebar={toggleSidebar}
+                />
+              )}
+            </ProtectedRoute>
+          }
+        />
 
-        {/* Aliases & Redirects */}
         <Route path="/scanner" element={<Navigate to="/receipt-scanner" replace />} />
         <Route path="/voice" element={<Navigate to="/voice-finance" replace />} />
         <Route path="/aicoach" element={<Navigate to="/ai-coach" replace />} />
@@ -1049,9 +1043,9 @@ function App() {
         <Route path="/transaction" element={<Navigate to="/transactions" replace />} />
         <Route path="/all-transactions" element={<Navigate to="/transactions" replace />} />
 
-        {/* 404 Catch-All */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <MobileBottomNav />
     </>
   );
 }

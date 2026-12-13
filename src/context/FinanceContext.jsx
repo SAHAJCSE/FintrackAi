@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '../utils/finance';
 
@@ -11,6 +11,7 @@ export const STORAGE_KEY_CURRENT_USER = 'fintrack_current_user';
 export const STORAGE_KEY_JARS = 'fintrack-pro-jars';
 export const STORAGE_KEY_SPLIT = 'fintrack-pro-split';
 export const STORAGE_KEY_SUBSCRIPTIONS = 'fintrack_subscriptions_v2';
+const STORAGE_KEY_CLEAN_START = 'fintrack_clean_start_v1';
 
 export const starterJars = [
   { id: 'jar-emergency', name: 'Emergency fund', emoji: '🛡️', target: 50000, saved: 12500, color: '#34d399' },
@@ -26,22 +27,32 @@ export const seedSplitGroups = [
   { id: 'group-trip', name: 'Weekend trip', emoji: '🏖️', members: ['You', 'Kabir', 'Neha'], expenses: [] },
 ];
 
-function getInitialJars() {
+function readCleanListFromStorage(storageKey, legacySeedList) {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_JARS);
-    return saved ? JSON.parse(saved) : starterJars;
+    const saved = localStorage.getItem(storageKey);
+    if (saved === null) return [];
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    // One-time cleanup if localStorage only holds untouched legacy demo data
+    if (!localStorage.getItem(STORAGE_KEY_CLEAN_START) && legacySeedList) {
+      const legacyJson = JSON.stringify(legacySeedList);
+      if (saved === legacyJson) {
+        localStorage.setItem(storageKey, '[]');
+        return [];
+      }
+    }
+    return parsed;
   } catch {
-    return starterJars;
+    return [];
   }
 }
 
+function getInitialJars() {
+  return readCleanListFromStorage(STORAGE_KEY_JARS, starterJars);
+}
+
 function getInitialSplitGroups() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_SPLIT);
-    return saved ? JSON.parse(saved) : seedSplitGroups;
-  } catch {
-    return seedSplitGroups;
-  }
+  return readCleanListFromStorage(STORAGE_KEY_SPLIT, seedSplitGroups);
 }
 
 // Default registered user (for demo and initial testing)
@@ -186,31 +197,8 @@ export const initialSubscriptions = starterSubscriptions.map((s) => ({
 }));
 
 function getInitialSubscriptions() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_SUBSCRIPTIONS);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-    return starterSubscriptions;
-  } catch {
-    return starterSubscriptions;
-  }
+  return readCleanListFromStorage(STORAGE_KEY_SUBSCRIPTIONS, starterSubscriptions);
 }
-
-// Bills
-export const initialBills = [
-  { name: 'House Rent', note: 'Due 03 Oct', value: '₹15,000' },
-  { name: 'Electricity (BSES)', note: 'Due 09 Oct', value: '₹1,850' },
-  { name: 'Airtel Broadband', note: 'Due 17 Oct', value: '₹999' },
-];
-
-// Investments
-export const initialInvestments = [
-  { name: 'Nifty 50 Index Fund', note: 'Balanced · moderate risk', value: '12.4% / yr', isPositive: true },
-  { name: 'Tata Digital India Fund', note: 'Growth · higher risk', value: '18.2% / yr', isPositive: true },
-  { name: 'HDFC Corporate Bond', note: 'Income · low risk', value: '7.1% / yr', isPositive: true },
-];
 
 // Default Category Budgets (monthly target limits in INR)
 export const initialCategoryBudgets = {
@@ -320,19 +308,18 @@ function getInitialCurrentUser() {
 export const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
-  // 1. Transactions State (Single Source of Truth)
-  const [transactions, setTransactions] = useState(() => {
+  // 1. Transactions State (Single Source of Truth — starts empty at ₹0 for new users)
+  const [transactions, setTransactions] = useState(() => (
+    readCleanListFromStorage(STORAGE_KEY_TRANSACTIONS, initialTransactions)
+  ));
+
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_TRANSACTIONS);
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
+      localStorage.setItem(STORAGE_KEY_CLEAN_START, '1');
     } catch {
-      // fallback to initial
+      // ignore
     }
-    return initialTransactions;
-  });
+  }, []);
 
   // Synchronize transactions with localStorage (handles adds, updates, deletes, and empty arrays)
   useEffect(() => {
@@ -469,6 +456,7 @@ export function FinanceProvider({ children }) {
     if (path === '/shortcuts' || path === '/keyboard-shortcuts') return 'shortcuts';
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
+    if (path === '/profile') return 'profile';
     if (path === '/dashboard') return 'dashboard';
     if (path === '/login') return 'login';
     if (path === '/register') return 'register';
@@ -495,6 +483,7 @@ export function FinanceProvider({ children }) {
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
       shortcuts: '/shortcuts',
+      profile: '/profile',
       login: '/login',
       register: '/register',
     };
@@ -507,9 +496,32 @@ export function FinanceProvider({ children }) {
   const [addExpenseDefaultCategory, setAddExpenseDefaultCategory] = useState('Food');
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
 
-  // 5. Bills & Subscriptions Status
-  const [paidBills, setPaidBills] = useState(new Set());
-  const [deletedBills, setDeletedBills] = useState(new Set());
+  // Global Toast Notifications (error, success, info)
+  const [toasts, setToasts] = useState([]);
+  const toastTimersRef = useRef({});
+
+  const dismissToast = useCallback((id) => {
+    if (toastTimersRef.current[id]) {
+      clearTimeout(toastTimersRef.current[id]);
+      delete toastTimersRef.current[id];
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const showToast = useCallback((message, type = 'error', duration = 3500) => {
+    if (!message) return;
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message: String(message), type }]);
+    toastTimersRef.current[id] = setTimeout(() => {
+      dismissToast(id);
+    }, duration);
+  }, [dismissToast]);
+
+  useEffect(() => () => {
+    Object.values(toastTimersRef.current).forEach((timerId) => clearTimeout(timerId));
+  }, []);
+
+  // 5. Subscriptions Status
   const [deletedSubscriptions, setDeletedSubscriptions] = useState(new Set());
   const [subscriptionsList, setSubscriptionsList] = useState(getInitialSubscriptions);
 
@@ -784,20 +796,6 @@ export function FinanceProvider({ children }) {
     return list.slice(0, 3);
   }, [transactions, financialSummary, categoryTotals, budgetUsage]);
 
-  // Reconciled Bill Reminders derived from transactions
-  const billReminders = useMemo(() => {
-    return transactions
-      .filter((t) => t.category === 'Bills' && !deletedBills.has(t.id))
-      .sort((a, b) => new Date(b.date) - new Date(a.date))
-      .map((t) => ({
-        id: t.id,
-        name: t.merchant,
-        note: `Due ${new Date(t.date).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}`,
-        value: formatCurrency(t.amount),
-        paid: paidBills.has(t.id),
-      }));
-  }, [transactions, deletedBills, paidBills]);
-
   // Reconciled Subscriptions list
   const subscriptions = useMemo(() => {
     return subscriptionsList
@@ -809,15 +807,22 @@ export function FinanceProvider({ children }) {
       }));
   }, [subscriptionsList, deletedSubscriptions]);
 
+  const isDemoSubscriptions = useMemo(() => {
+    const starterIds = new Set(starterSubscriptions.map((s) => s.id));
+    return subscriptions.some((sub) => starterIds.has(sub.id));
+  }, [subscriptions]);
+
+  const isDemoJars = useMemo(() => {
+    const starterIds = new Set(starterJars.map((j) => j.id));
+    return jars.some((jar) => starterIds.has(jar.id));
+  }, [jars]);
+
+  const isDemoSplit = useMemo(() => {
+    const starterIds = new Set(seedSplitGroups.map((g) => g.id));
+    return splitGroups.some((grp) => starterIds.has(grp.id));
+  }, [splitGroups]);
+
   // 8. Other Action Handlers
-
-  const markBillPaid = useCallback((id) => {
-    setPaidBills((prev) => new Set([...prev, id]));
-  }, []);
-
-  const removeBill = useCallback((id) => {
-    setDeletedBills((prev) => new Set([...prev, id]));
-  }, []);
 
   const addSubscription = useCallback((newSub) => {
     const id = newSub.id || `sub-${Date.now()}`;
@@ -969,6 +974,7 @@ export function FinanceProvider({ children }) {
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
       shortcuts: '/shortcuts',
+      profile: '/profile',
       login: '/login',
       register: '/register',
     };
@@ -977,10 +983,10 @@ export function FinanceProvider({ children }) {
   }, [navigate]);
 
   const toggleSidebar = useCallback(() => {
-    setIsSidebarVisible((prev) => !prev);
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsSidebarOpenMobile((prev) => !prev);
     } else {
+      setIsSidebarVisible((prev) => !prev);
       setIsSidebarOpenMobile(false);
     }
   }, []);
@@ -1077,6 +1083,11 @@ export function FinanceProvider({ children }) {
     setCurrentUser(sessionUser);
     setIsLoggedIn(true);
     setIsRegistering(false);
+    // Ensure a newly registered account starts clean with ₹0 balance and no demo data
+    setTransactions([]);
+    setJars([]);
+    setSplitGroups([]);
+    setSubscriptionsList([]);
     try {
       localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
     } catch (err) {
@@ -1159,6 +1170,11 @@ export function FinanceProvider({ children }) {
     setCurrentUser(sessionUser);
     setIsLoggedIn(true);
     setIsRegistering(false);
+    // Ensure a newly registered account starts clean with ₹0 balance and no demo data
+    setTransactions([]);
+    setJars([]);
+    setSplitGroups([]);
+    setSubscriptionsList([]);
     try {
       localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
     } catch (err) {
@@ -1200,18 +1216,20 @@ export function FinanceProvider({ children }) {
     financialSummary,
     categoryTotals,
     spendingCategories,
-    billReminders,
     subscriptions,
     subscriptionsList,
+    isDemoSubscriptions,
+    isDemoJars,
+    isDemoSplit,
     addSubscription,
     updateSubscription,
     toggleSubscriptionPause,
     renewSubscription,
-    investments: initialInvestments,
     insights,
-    markBillPaid,
-    removeBill,
     removeSubscription,
+    toasts,
+    showToast,
+    dismissToast,
 
     // User accounts & Authentication state & actions
     currentUser,
@@ -1277,17 +1295,20 @@ export function FinanceProvider({ children }) {
     financialSummary,
     categoryTotals,
     spendingCategories,
-    billReminders,
     subscriptions,
     subscriptionsList,
+    isDemoSubscriptions,
+    isDemoJars,
+    isDemoSplit,
     addSubscription,
     updateSubscription,
     toggleSubscriptionPause,
     renewSubscription,
     insights,
-    markBillPaid,
-    removeBill,
     removeSubscription,
+    toasts,
+    showToast,
+    dismissToast,
     jars,
     updateJar,
     depositToJar,

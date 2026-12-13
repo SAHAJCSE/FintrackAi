@@ -5,11 +5,18 @@
 
 import React from 'react';
 
-function Panel({ title, action, onAction, children }) {
+function Panel({ title, badge, badgeTone = 'demo', action, onAction, children }) {
   return (
     <section className="panel">
       <div className="panel-header">
-        <h2 className="panel-title">{title}</h2>
+        <div className="panel-title-wrap">
+          <h2 className="panel-title">{title}</h2>
+          {badge && (
+            <span className={`panel-badge panel-badge-${badgeTone}`}>
+              {badge}
+            </span>
+          )}
+        </div>
         {action && (
           <button type="button" className="panel-action" onClick={onAction}>
             {action}
