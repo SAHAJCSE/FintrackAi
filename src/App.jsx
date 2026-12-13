@@ -28,7 +28,6 @@ import ShortcutsPage from './components/ShortcutsPage';
 import StockSuggestionsPanel from './components/StockSuggestionsPanel';
 import ToastContainer from './components/ToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
-import ProfilePage from './components/ProfilePage';
 import { formatCurrency } from './utils/finance';
 import { translate } from './utils/i18n';
 
@@ -302,7 +301,6 @@ function App() {
     onSubscriptionsClick: () => navigateTo('subscriptions', '/subscriptions'),
     onInstantAddClick: () => navigateTo('instant-add', '/instant-add'),
     onVoiceFinanceClick: () => navigateTo('voice', '/voice-finance'),
-    onProfileClick: () => navigateTo('profile', '/profile'),
     onLogout: logout,
   };
 
@@ -529,6 +527,7 @@ function App() {
                 }
               }}
               onNavigateToLogin={() => navigateTo('login', '/login')}
+              onNavigateToSignup={() => navigateTo('register', '/register')}
               onNavigateToScanner={() => {
                 if (!isLoggedIn) {
                   navigateTo('login', '/login');
@@ -1002,21 +1001,6 @@ function App() {
                 'shortcuts-page-wrapper',
                 'shortcuts-page-main',
                 <ShortcutsPage
-                  onBackToDashboard={() => navigateTo('dashboard', '/dashboard')}
-                  onToggleSidebar={toggleSidebar}
-                />
-              )}
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              {renderWithSidebar(
-                'profile-page-wrapper',
-                'profile-page-main',
-                <ProfilePage
                   onBackToDashboard={() => navigateTo('dashboard', '/dashboard')}
                   onToggleSidebar={toggleSidebar}
                 />

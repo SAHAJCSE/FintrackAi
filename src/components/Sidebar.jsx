@@ -19,7 +19,6 @@ const navItems = [
   { label: 'Split Bills', title: 'Track and split shared group expenses', page: 'split', path: '/split', icon: 'split', action: 'onSplitClick' },
   { label: 'Subscriptions', title: 'Manage all subscriptions & recurring payments', page: 'subscriptions', path: '/subscriptions', icon: 'subscription', action: 'onSubscriptionsClick' },
   { label: 'Instant Add', title: 'Instant natural language transaction add', page: 'instant-add', path: '/instant-add', icon: 'zap', action: 'onInstantAddClick' },
-  { label: 'Profile', title: 'View profile & skyline activity', page: 'profile', path: '/profile', icon: 'user', action: 'onProfileClick' },
 ];
 
 function NavIcon({ name }) {
@@ -103,7 +102,6 @@ function Sidebar(props) {
     onSplitClick,
     onSubscriptionsClick,
     onInstantAddClick,
-    onProfileClick: props.onProfileClick || (() => finance.navigateTo('profile', '/profile')),
   };
 
   return (

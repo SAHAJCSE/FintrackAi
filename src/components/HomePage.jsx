@@ -15,6 +15,9 @@ function HomePage(props) {
     if (!finance.isLoggedIn) finance.navigateTo('login', '/login');
     else finance.navigateTo('dashboard', '/dashboard');
   });
+  const onNavigateToLogin = props.onNavigateToLogin || (() => finance.navigateTo('login', '/login'));
+  const onNavigateToSignup = props.onNavigateToSignup || (() => finance.navigateTo('register', '/register'));
+  const isLoggedIn = props.isLoggedIn !== undefined ? props.isLoggedIn : finance.isLoggedIn;
   const transactions = Array.isArray(finance.transactions) ? finance.transactions : [];
   const expenses = transactions.reduce((total, tx) => (
     Number(tx.amount) < 0 ? total + Math.abs(Number(tx.amount)) : total
@@ -152,9 +155,28 @@ function HomePage(props) {
           >
             {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
-          <button type="button" className="landing-button landing-button-small" onClick={onNavigateToDashboard}>
-            {t('Open Dashboard')}
-          </button>
+          {isLoggedIn ? (
+            <button type="button" className="landing-button landing-button-small" onClick={onNavigateToDashboard}>
+              {t('Open Dashboard')}
+            </button>
+          ) : (
+            <div className="landing-auth-buttons">
+              <button
+                type="button"
+                className="landing-button landing-button-small landing-button-secondary"
+                onClick={onNavigateToLogin}
+              >
+                {t('Sign in')}
+              </button>
+              <button
+                type="button"
+                className="landing-button landing-button-small"
+                onClick={onNavigateToSignup}
+              >
+                {t('Create account')}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -181,10 +203,25 @@ function HomePage(props) {
               {t('Track expenses, manage budgets, and understand your spending with simple financial insights.')}
             </p>
             <div className="landing-hero-actions">
-              <button type="button" className="landing-button" onClick={onNavigateToDashboard}>
-                {t('Open Dashboard')}
-              </button>
-              <button type="button" className="landing-button landing-button-secondary" onClick={navigateToFeatures}>
+              {isLoggedIn ? (
+                <button type="button" className="landing-button" onClick={onNavigateToDashboard}>
+                  {t('Open Dashboard')}
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="landing-button" onClick={onNavigateToLogin}>
+                    {t('Sign in')}
+                  </button>
+                  <button
+                    type="button"
+                    className="landing-button landing-button-secondary"
+                    onClick={onNavigateToSignup}
+                  >
+                    {t('Create account')}
+                  </button>
+                </>
+              )}
+              <button type="button" className="landing-button landing-button-secondary landing-explore-btn" onClick={navigateToFeatures}>
                 {t('Explore Features')}
               </button>
             </div>
@@ -195,9 +232,20 @@ function HomePage(props) {
                 <p className="preview-kicker">{t('FinTrack AI')}</p>
                 <h2>{t('Your finances at a glance')}</h2>
               </div>
-              <button type="button" className="preview-open-button" onClick={onNavigateToDashboard}>
-                {t('Dashboard')} <span aria-hidden="true">↗</span>
-              </button>
+              {isLoggedIn ? (
+                <button type="button" className="preview-open-button" onClick={onNavigateToDashboard}>
+                  {t('Dashboard')} <span aria-hidden="true">↗</span>
+                </button>
+              ) : (
+                <div className="preview-auth-links">
+                  <button type="button" className="preview-open-button" onClick={onNavigateToLogin}>
+                    {t('Sign in')}
+                  </button>
+                  <button type="button" className="preview-open-button preview-signup-pill" onClick={onNavigateToSignup}>
+                    {t('Create account')}
+                  </button>
+                </div>
+              )}
             </div>
             <div className="preview-metrics">
               <article className="preview-metric">

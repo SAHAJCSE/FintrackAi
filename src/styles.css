@@ -2188,40 +2188,57 @@ body.theme-light .language-selector select {
   }
 
   .header-left {
-    align-items: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 10px;
   }
 
   .header-left > div {
+    flex: 1 1 100%;
     min-width: 0;
+    order: 3;
   }
 
   .header-title {
-    font-size: clamp(19px, 5vw, 24px);
+    font-size: clamp(20px, 5.2vw, 24px);
     line-height: 1.25;
   }
 
   .header-subtitle {
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 1.45;
   }
 
   .theme-toggle-btn {
-    padding: 8px 10px;
-    font-size: 11px;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     white-space: nowrap;
+    margin-left: auto;
   }
 
   .header-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
   }
 
   .header-actions button {
+    flex: 1 1 140px;
     min-width: 0;
-    padding: 10px 8px;
-    font-size: 12px;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
   }
 
   .scanner-shortcut {
@@ -2368,12 +2385,7 @@ body.theme-light .language-selector select {
 
   .view-header-bar {
     flex-wrap: wrap;
-  }
-
-  .view-header-bar .btn-primary {
-    max-width: calc(100vw - 76px);
-    padding: 9px 12px;
-    font-size: 12px;
+    gap: 8px;
   }
 
   .expense-modal-backdrop {
@@ -2421,7 +2433,12 @@ body.theme-light .language-selector select {
   }
 
   .header-actions {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+
+  .header-actions button {
+    width: 100%;
+    flex: none;
   }
 
   .spending-overview-grid {
@@ -4666,8 +4683,7 @@ body.theme-light .sidebar-mobile-close {
   .subscriptions-page-wrapper,
   .transactions-page-wrapper,
   .instant-add-page-wrapper,
-  .shortcuts-page-wrapper,
-  .profile-page-wrapper {
+  .shortcuts-page-wrapper {
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -4690,8 +4706,7 @@ body.theme-light .sidebar-mobile-close {
   .subscriptions-main,
   .transactions-main,
   .instant-add-main,
-  .shortcuts-page-main,
-  .profile-page-main {
+  .shortcuts-page-main {
     width: 100% !important;
     min-width: 0 !important;
     padding: 0 !important;
@@ -4699,15 +4714,31 @@ body.theme-light .sidebar-mobile-close {
   }
 
   .view-header-bar {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
+    width: 100%;
+  }
+
+  .view-header-bar .sidebar-toggle-btn {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
   }
 
   .view-header-bar .btn-primary,
   .view-header-bar .btn-secondary,
   .view-header-bar .theme-toggle-btn {
-    padding: 8px 12px;
-    font-size: 12.5px;
+    flex: 1 1 auto;
+    min-height: 42px;
+    padding: 9px 14px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
   }
 
   .scanner-shortcut kbd {
@@ -4788,9 +4819,116 @@ body.theme-light .sidebar-mobile-close {
     align-items: stretch;
   }
 
+  .pf-page-heading > .btn-primary,
+  .tx-page-header > .tx-btn-primary {
+    width: 100%;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pf-create-actions,
+  .pf-heading-actions,
+  .pf-share-actions,
+  .extracted-actions,
+  .upload-actions,
+  .tx-modal-footer,
+  .sub-clean-modal-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .pf-create-actions button,
+  .pf-heading-actions button,
+  .pf-share-actions > *,
+  .extracted-actions button,
+  .upload-actions button,
+  .tx-modal-footer button,
+  .sub-clean-modal-foot button {
+    flex: 1 1 130px;
+    min-height: 42px;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .pf-quick-add {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pf-quick-add button {
+    min-height: 40px;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+
+  .pf-inline-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pf-inline-form .btn-primary {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .sub-card-clean-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sub-card-clean-actions .sub-action-pill {
+    flex: 1 1 auto;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .sub-clean-header-actions {
     width: 100%;
+    flex-wrap: wrap;
+    gap: 10px;
     justify-content: space-between;
+  }
+
+  .sub-clean-btn-primary {
+    flex: 1 1 160px;
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ai-coach-input-row button {
+    min-height: 44px;
+    padding: 0 18px;
+    flex-shrink: 0;
+  }
+
+  .stock-market-tab,
+  .stock-retry-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+  }
+
+  .tx-action-btn-group button {
+    min-height: 36px;
+    padding: 6px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .sub-clean-filter-bar {
@@ -4830,15 +4968,6 @@ body.theme-light .sidebar-mobile-close {
   .river-month-pill-nav {
     justify-content: space-between;
     width: 100%;
-  }
-
-  /* Profile page mobile adjustments */
-  .profile-page-content {
-    padding: 0 !important;
-  }
-
-  .profile-hero-card {
-    padding: 16px !important;
   }
 }
 

@@ -456,7 +456,6 @@ export function FinanceProvider({ children }) {
     if (path === '/shortcuts' || path === '/keyboard-shortcuts') return 'shortcuts';
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
-    if (path === '/profile') return 'profile';
     if (path === '/dashboard') return 'dashboard';
     if (path === '/login') return 'login';
     if (path === '/register') return 'register';
@@ -483,7 +482,6 @@ export function FinanceProvider({ children }) {
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
       shortcuts: '/shortcuts',
-      profile: '/profile',
       login: '/login',
       register: '/register',
     };
@@ -974,7 +972,6 @@ export function FinanceProvider({ children }) {
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
       shortcuts: '/shortcuts',
-      profile: '/profile',
       login: '/login',
       register: '/register',
     };
