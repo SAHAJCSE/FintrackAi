@@ -227,7 +227,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  z-index: 1000;
+  z-index: 2500;
 }
 
 .expense-modal {
@@ -4978,6 +4978,23 @@ body.theme-light .sidebar-mobile-close {
   .sub-modal-backdrop {
     align-items: flex-end;
     padding: 0;
+    z-index: 2500;
+  }
+
+  .expense-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+    padding-top: 4px;
+  }
+
+  .expense-form-actions button {
+    flex: 1 1 120px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .expense-modal,

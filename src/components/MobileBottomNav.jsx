@@ -8,6 +8,8 @@ function MobileBottomNav() {
     activePage,
     navigateTo,
     openAddExpense,
+    isAddExpenseOpen,
+    isShortcutsModalOpen,
     isSidebarOpenMobile,
     setIsSidebarOpenMobile,
     language,
@@ -16,7 +18,7 @@ function MobileBottomNav() {
   const t = (text) => translate(text, language);
 
   const isAuthOrLanding = ['home', 'login', 'register'].includes(activePage);
-  if (!isLoggedIn || isAuthOrLanding) {
+  if (!isLoggedIn || isAuthOrLanding || isAddExpenseOpen || isShortcutsModalOpen) {
     return null;
   }
 
