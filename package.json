@@ -9,10 +9,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@reduxjs/toolkit": "^2.16.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.63.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-redux": "^9.3.1",
     "react-router-dom": "^7.18.4",
     "tailwind-merge": "^3.7.0"
   },
