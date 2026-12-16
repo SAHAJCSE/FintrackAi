@@ -4,59 +4,66 @@ import '../../login.css';
 import LanguageSelector from '../sahaj/LanguageSelector';
 import { translate } from '../../utils/i18n';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BACK_BTN_STYLE = {
+  background: 'none', border: 'none', color: 'var(--text-muted)',
+  fontSize: '13px', cursor: 'pointer', display: 'flex',
+  alignItems: 'center', gap: '6px', marginBottom: '16px', padding: '4px 0',
+};
+const DEMO_BTN_STYLE = {
+  width: '100%', marginTop: '10px', padding: '11px', borderRadius: '10px',
+  background: 'var(--bg-secondary)', border: '1px solid var(--login-border)',
+  color: 'var(--text-main)', fontWeight: 600, fontSize: '13px', cursor: 'pointer',
+  transition: 'all 0.2s ease', fontFamily: 'inherit',
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+};
+
 function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
   const finance = useFinance();
   const t = (text) => translate(text, finance.language);
-  const handleLogin = onLogin || finance.login;
-  const handleNavigateToCreateAccount = onNavigateToCreateAccount || (() => {
+  const goToSignup = onNavigateToCreateAccount || (() => {
     finance.setIsRegistering(true);
     finance.navigateTo('register', '/register');
   });
-  const handleBackToHome = onBackToHome || (() => finance.navigateTo('home', '/'));
+  const goHome = onBackToHome || (() => finance.navigateTo('home', '/'));
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const validateEmail = (val) => {
-    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return re.test(String(val).toLowerCase().trim());
+  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+  const isDark = finance.theme === 'dark';
+
+  // Shared login runner for both normal sign in and quick demo sign in
+  const runLogin = (email, password, delay = 250) => {
+    setError('');
+    setLoading(true);
+    setTimeout(() => {
+      const result = finance.login({ email, password });
+      setLoading(false);
+      if (!result.success) return setError(t(result.error));
+      if (onLogin) onLogin(result.user);
+    }, delay);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    setError('');
+    const email = form.email.trim();
+    const password = form.password.trim();
 
-    const cleanEmail = email.trim();
-    const cleanPassword = password.trim();
-
-    if (!cleanEmail) {
-      setError(t('Please enter your email address.'));
-      return;
+    if (!email) return setError(t('Please enter your email address.'));
+    if (!EMAIL_RE.test(email.toLowerCase())) {
+      return setError(t('Please enter a valid email address (e.g. name@domain.com).'));
     }
+    if (!password) return setError(t('Please enter your password.'));
 
-    if (!validateEmail(cleanEmail)) {
-      setError(t('Please enter a valid email address (e.g. name@domain.com).'));
-      return;
-    }
+    runLogin(email, password, 250);
+  };
 
-    if (!cleanPassword) {
-      setError(t('Please enter your password.'));
-      return;
-    }
-
-    setLoading(true);
-    setTimeout(() => {
-      const result = finance.login({ email: cleanEmail, password: cleanPassword });
-      setLoading(false);
-      if (!result.success) {
-        setError(t(result.error));
-      } else if (onLogin) {
-        onLogin(result.user);
-      }
-    }, 250);
+  const handleDemoLogin = () => {
+    setForm({ email: 'rohan@example.com', password: 'password123' });
+    runLogin('rohan@example.com', 'password123', 200);
   };
 
   return (
@@ -76,10 +83,7 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
               <p className="brand-tagline">
                 Your intelligent financial coach — track, predict, and grow your wealth with AI.
               </p>
-              <img
-                src="/images/login-presentation.png"
-                alt="Person presenting a financial chart"
-              />
+              <img src="/images/login-presentation.png" alt="Person presenting a financial chart" />
             </div>
           </div>
         </aside>
@@ -92,34 +96,18 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                 type="button"
                 className="auth-theme-toggle"
                 onClick={finance.toggleTheme}
-                aria-label={finance.theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
-                title={finance.theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+                aria-label={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
+                title={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
               >
-                {finance.theme === 'dark' ? t('Light mode') : t('Dark mode')}
+                {t(isDark ? 'Light mode' : 'Dark mode')}
               </button>
               <LanguageSelector className="auth-language-selector" />
             </div>
-            {handleBackToHome && (
-              <button
-                type="button"
-                className="btn-back-home"
-                onClick={handleBackToHome}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  marginBottom: '16px',
-                  padding: '4px 0',
-                }}
-              >
-                ← Back to Home
-              </button>
-            )}
+
+            <button type="button" className="btn-back-home" onClick={goHome} style={BACK_BTN_STYLE}>
+              ← Back to Home
+            </button>
+
             <div className="mobile-logo">
               <div className="brand-logo brand-logo-sm"><span>FT</span></div>
               <span className="mobile-brand-name">FinTrack AI</span>
@@ -127,9 +115,7 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
 
             <div className="login-card-header">
               <h2 className="login-title">{t('Welcome back')}</h2>
-              <p className="login-subtitle">
-                {t('Sign in to your financial dashboard')}
-              </p>
+              <p className="login-subtitle">{t('Sign in to your financial dashboard')}</p>
             </div>
 
             <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -142,7 +128,6 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                 </div>
               )}
 
-              {/* Email */}
               <div className="form-group">
                 <label htmlFor="login-email" className="form-label">{t('Email address')}</label>
                 <div className="input-wrapper">
@@ -152,14 +137,13 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                     name="email"
                     className="form-input clean-input"
                     placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    value={form.email}
+                    onChange={update('email')}
                     autoComplete="email"
                   />
                 </div>
               </div>
 
-              {/* Password */}
               <div className="form-group">
                 <div className="label-row">
                   <label htmlFor="login-password" className="form-label">{t('Password')}</label>
@@ -172,8 +156,8 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                     name="password"
                     className="form-input clean-input"
                     placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    value={form.password}
+                    onChange={update('password')}
                     autoComplete="current-password"
                   />
                   <button
@@ -196,69 +180,18 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                 </div>
               </div>
 
-              <button
-                id="login-submit-btn"
-                type="submit"
-                className={`btn-login ${loading ? 'loading' : ''}`}
-                disabled={loading}
-              >
-                {loading ? (
-                  <><span className="spinner" />{t('Signing in…')}</>
-                ) : (
-                  t('Sign in')
-                )}
+              <button id="login-submit-btn" type="submit" className={`btn-login ${loading ? 'loading' : ''}`} disabled={loading}>
+                {loading ? <><span className="spinner" />{t('Signing in…')}</> : t('Sign in')}
               </button>
 
-              {/* Quick Demo Sign In */}
-              <button
-                type="button"
-                className="btn-demo-quick"
-                onClick={() => {
-                  setEmail('rohan@example.com');
-                  setPassword('password123');
-                  setError('');
-                  setLoading(true);
-                  setTimeout(() => {
-                    const result = finance.login({ email: 'rohan@example.com', password: 'password123' });
-                    setLoading(false);
-                    if (!result.success) {
-                      setError(t(result.error));
-                    } else if (onLogin) {
-                      onLogin(result.user);
-                    }
-                  }, 200);
-                }}
-                style={{
-                  width: '100%',
-                  marginTop: '10px',
-                  padding: '11px',
-                  borderRadius: '10px',
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--login-border)',
-                  color: 'var(--text-main)',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  fontFamily: 'inherit',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                }}
-              >
+              <button type="button" className="btn-demo-quick" onClick={handleDemoLogin} style={DEMO_BTN_STYLE}>
                 ⚡ {t('Quick Demo Sign In (Rohan)')}
               </button>
             </form>
 
             <p className="signup-prompt">
               {t('Don’t have an account?')}{' '}
-              <button
-                type="button"
-                className="signup-link"
-                id="signup-link-btn"
-                onClick={handleNavigateToCreateAccount}
-              >
+              <button type="button" className="signup-link" id="signup-link-btn" onClick={goToSignup}>
                 {t('Create one free')}
               </button>
             </p>
