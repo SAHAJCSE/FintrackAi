@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { normalizeCategory, formatCurrency } from '../../utils/finance';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppSelector } from '../../store/hooks';
+import { selectTransactions, selectFinancialSummary } from '../../store/slices/transactionSlice';
+import { selectBudgetUsage } from '../../store/slices/dashboardSlice';
+import { selectLanguage } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 
 const SUGGESTIONS = [
@@ -13,7 +16,10 @@ const SUGGESTIONS = [
 ];
 
 export default function AiCoach({ transactions: propTx }) {
-  const { transactions: ctxTx, financialSummary, budgetUsage = {}, language } = useFinance();
+  const ctxTx = useAppSelector(selectTransactions);
+  const financialSummary = useAppSelector(selectFinancialSummary);
+  const budgetUsage = useAppSelector(selectBudgetUsage);
+  const language = useAppSelector(selectLanguage);
   const transactions = propTx || ctxTx || [];
   const t = (text) => translate(text, language);
 

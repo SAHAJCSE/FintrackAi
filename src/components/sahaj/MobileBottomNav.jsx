@@ -1,5 +1,16 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectIsLoggedIn } from '../../store/slices/authSlice';
+import {
+  selectIsAddExpenseOpen,
+  selectIsSidebarOpenMobile,
+  selectLanguage,
+  setIsSidebarOpenMobile,
+  toggleMobileSidebar,
+  openAddExpense,
+} from '../../store/slices/uiSlice';
+import { getPageFromPath, getPathForPage } from '../../utils/navigation';
 import { translate } from '../../utils/i18n';
 
 const Icon = ({ path }) => (
@@ -7,11 +18,22 @@ const Icon = ({ path }) => (
 );
 
 export default function MobileBottomNav() {
-  const { isLoggedIn, activePage, navigateTo, openAddExpense, isAddExpenseOpen, isSidebarOpenMobile, setIsSidebarOpenMobile, language } = useFinance();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
+  const isAddExpenseOpen = useAppSelector(selectIsAddExpenseOpen);
+  const isSidebarOpenMobile = useAppSelector(selectIsSidebarOpenMobile);
+  const language = useAppSelector(selectLanguage);
+  const activePage = getPageFromPath(location.pathname);
+
   if (!isLoggedIn || ['home', 'login', 'register'].includes(activePage) || isAddExpenseOpen) return null;
 
   const t = (text) => translate(text, language);
-  const go = (page, path) => { setIsSidebarOpenMobile(false); navigateTo(page, path); };
+  const go = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
 
   return (
     <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
@@ -23,14 +45,14 @@ export default function MobileBottomNav() {
         <Icon path="M7 16V4M7 4L3 8M7 4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />
         <span>{t('Transactions')}</span>
       </button>
-      <button type="button" className="mobile-nav-fab" onClick={() => { setIsSidebarOpenMobile(false); openAddExpense('Food'); }} aria-label="Add Transaction">
+      <button type="button" className="mobile-nav-fab" onClick={() => { dispatch(setIsSidebarOpenMobile(false)); dispatch(openAddExpense('Food')); }} aria-label="Add Transaction">
         <Icon path="M12 5v14M5 12h14" />
       </button>
       <button type="button" className={`mobile-nav-item ${activePage === 'aicoach' ? 'active' : ''}`} onClick={() => go('aicoach', '/ai-coach')}>
         <Icon path="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z" />
         <span>{t('AI Coach')}</span>
       </button>
-      <button type="button" className={`mobile-nav-item ${isSidebarOpenMobile ? 'active' : ''}`} onClick={() => setIsSidebarOpenMobile((v) => !v)}>
+      <button type="button" className={`mobile-nav-item ${isSidebarOpenMobile ? 'active' : ''}`} onClick={() => dispatch(toggleMobileSidebar())}>
         <Icon path="M4 7h16M4 12h16M4 17h16" />
         <span>More</span>
       </button>

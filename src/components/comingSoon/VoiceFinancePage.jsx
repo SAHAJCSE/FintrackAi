@@ -1,9 +1,10 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppSelector } from '../../store/hooks';
+import { selectLanguage } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 
 function VoiceFinancePage({ onBackToDashboard, onToggleSidebar }) {
-  const { language } = useFinance();
+  const language = useAppSelector(selectLanguage);
   const t = (text) => translate(text, language);
 
   return (

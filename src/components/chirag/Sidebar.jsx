@@ -1,6 +1,16 @@
 import React from 'react';
-import { NavLink, Link } from 'react-router-dom';
-import { useFinance } from '../../context/FinanceContext';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectCurrentUser, logout as logoutAction } from '../../store/slices/authSlice';
+import {
+  selectTheme,
+  selectLanguage,
+  selectIsSidebarVisible,
+  selectIsSidebarOpenMobile,
+  toggleTheme,
+  closeMobileSidebar,
+} from '../../store/slices/uiSlice';
+import { getPageFromPath, getPathForPage } from '../../utils/navigation';
 import LanguageSelector from '../sahaj/LanguageSelector';
 import { translate } from '../../utils/i18n';
 
@@ -59,28 +69,41 @@ function NavIcon({ name }) {
 }
 
 function Sidebar(props) {
-  const finance = useFinance();
-  const activePage = props.activePage || finance.activePage;
-  const theme = props.theme || finance.theme;
-  const isVisible = props.isVisible !== undefined ? props.isVisible : finance.isSidebarVisible;
-  const isOpenMobile = props.isOpenMobile !== undefined ? props.isOpenMobile : finance.isSidebarOpenMobile;
-  const onCloseMobile = props.onCloseMobile || finance.closeMobileSidebar;
-  const onToggleTheme = props.onToggleTheme || finance.toggleTheme;
-  const onHomeClick = props.onHomeClick || (() => finance.navigateTo('home', '/'));
-  const onDashboardClick = props.onDashboardClick || (() => finance.navigateTo('dashboard', '/dashboard'));
-  const onTransactionsClick = props.onTransactionsClick || (() => finance.navigateTo('transactions', '/transactions'));
-  const onHealthClick = props.onHealthClick || (() => finance.navigateTo('health', '/health'));
-  const onBudgetClick = props.onBudgetClick || (() => finance.navigateTo('budget', '/budget'));
-  const onAiCoachClick = props.onAiCoachClick || (() => finance.navigateTo('aicoach', '/ai-coach'));
-  const onReceiptScannerClick = props.onReceiptScannerClick || (() => finance.navigateTo('scanner', '/receipt-scanner'));
-  const onNoSpendClick = props.onNoSpendClick || (() => finance.navigateTo('nospend', '/no-spend'));
-  const onMoneyRiverClick = props.onMoneyRiverClick || (() => finance.navigateTo('river', '/money-river'));
-  const onJarsClick = props.onJarsClick || (() => finance.navigateTo('jars', '/jars'));
-  const onSplitClick = props.onSplitClick || (() => finance.navigateTo('split', '/split'));
-  const onSubscriptionsClick = props.onSubscriptionsClick || (() => finance.navigateTo('subscriptions', '/subscriptions'));
-  const onInstantAddClick = props.onInstantAddClick || (() => finance.navigateTo('instant-add', '/instant-add'));
-  const onLogout = props.onLogout || finance.logout;
-  const t = (text) => translate(text, finance.language);
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentUser = useAppSelector(selectCurrentUser);
+  const storeTheme = useAppSelector(selectTheme);
+  const language = useAppSelector(selectLanguage);
+  const storeIsVisible = useAppSelector(selectIsSidebarVisible);
+  const storeIsOpenMobile = useAppSelector(selectIsSidebarOpenMobile);
+
+  const navigateTo = (page, path) => {
+    dispatch(closeMobileSidebar());
+    navigate(getPathForPage(page, path));
+  };
+
+  const activePage = props.activePage || getPageFromPath(location.pathname);
+  const theme = props.theme || storeTheme;
+  const isVisible = props.isVisible !== undefined ? props.isVisible : storeIsVisible;
+  const isOpenMobile = props.isOpenMobile !== undefined ? props.isOpenMobile : storeIsOpenMobile;
+  const onCloseMobile = props.onCloseMobile || (() => dispatch(closeMobileSidebar()));
+  const onToggleTheme = props.onToggleTheme || (() => dispatch(toggleTheme()));
+  const onHomeClick = props.onHomeClick || (() => navigateTo('home', '/'));
+  const onDashboardClick = props.onDashboardClick || (() => navigateTo('dashboard', '/dashboard'));
+  const onTransactionsClick = props.onTransactionsClick || (() => navigateTo('transactions', '/transactions'));
+  const onHealthClick = props.onHealthClick || (() => navigateTo('health', '/health'));
+  const onBudgetClick = props.onBudgetClick || (() => navigateTo('budget', '/budget'));
+  const onAiCoachClick = props.onAiCoachClick || (() => navigateTo('aicoach', '/ai-coach'));
+  const onReceiptScannerClick = props.onReceiptScannerClick || (() => navigateTo('scanner', '/receipt-scanner'));
+  const onNoSpendClick = props.onNoSpendClick || (() => navigateTo('nospend', '/no-spend'));
+  const onMoneyRiverClick = props.onMoneyRiverClick || (() => navigateTo('river', '/money-river'));
+  const onJarsClick = props.onJarsClick || (() => navigateTo('jars', '/jars'));
+  const onSplitClick = props.onSplitClick || (() => navigateTo('split', '/split'));
+  const onSubscriptionsClick = props.onSubscriptionsClick || (() => navigateTo('subscriptions', '/subscriptions'));
+  const onInstantAddClick = props.onInstantAddClick || (() => navigateTo('instant-add', '/instant-add'));
+  const onLogout = props.onLogout || (() => { dispatch(logoutAction()); navigateTo('home', '/'); });
+  const t = (text) => translate(text, language);
 
   const handleNavClick = (callback) => {
     if (callback) callback();
@@ -95,7 +118,7 @@ function Sidebar(props) {
     onBudgetClick,
     onAiCoachClick,
     onReceiptScannerClick,
-    onVoiceFinanceClick: props.onVoiceFinanceClick || (() => finance.navigateTo('voice', '/voice-finance')),
+    onVoiceFinanceClick: props.onVoiceFinanceClick || (() => navigateTo('voice', '/voice-finance')),
     onNoSpendClick,
     onMoneyRiverClick,
     onJarsClick,
@@ -173,14 +196,14 @@ function Sidebar(props) {
 
         <LanguageSelector className="sidebar-language-selector" />
 
-        {finance.currentUser && (
-          <div className="sidebar-user-badge" title={finance.currentUser.email}>
+        {currentUser && (
+          <div className="sidebar-user-badge" title={currentUser.email}>
             <div className="sidebar-user-avatar">
-              {finance.currentUser.name ? finance.currentUser.name.charAt(0).toUpperCase() : 'U'}
+              {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
             </div>
             <div className="sidebar-user-details">
-              <span className="sidebar-user-name">{finance.currentUser.name}</span>
-              <span className="sidebar-user-email">{finance.currentUser.email}</span>
+              <span className="sidebar-user-name">{currentUser.name}</span>
+              <span className="sidebar-user-email">{currentUser.email}</span>
             </div>
           </div>
         )}

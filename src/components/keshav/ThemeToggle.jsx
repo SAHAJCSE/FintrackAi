@@ -1,14 +1,16 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectTheme, toggleTheme } from '../../store/slices/uiSlice';
 
 function ThemeToggle({ className = 'theme-toggle-btn' }) {
-  const { theme, toggleTheme } = useFinance();
+  const dispatch = useAppDispatch();
+  const theme = useAppSelector(selectTheme);
 
   return (
     <button
       type="button"
       className={className}
-      onClick={toggleTheme}
+      onClick={() => dispatch(toggleTheme())}
       title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
     >
       {theme === 'dark' ? 'Light Theme' : 'Dark Theme'}

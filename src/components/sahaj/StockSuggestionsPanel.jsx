@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import Panel from '../chirag/Panel';
 import { fetchLiveStockSuggestions } from '../../utils/stockMarketApi';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppSelector } from '../../store/hooks';
+import { selectFinancialSummary } from '../../store/slices/transactionSlice';
+import { selectLanguage } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 
 export default function StockSuggestionsPanel() {
-  const { language, financialSummary } = useFinance();
+  const language = useAppSelector(selectLanguage);
+  const financialSummary = useAppSelector(selectFinancialSummary);
   const [market, setMarket] = useState('IN');
   const [stocks, setStocks] = useState([]);
   const [updatedAt, setUpdatedAt] = useState('');

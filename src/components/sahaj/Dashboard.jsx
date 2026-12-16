@@ -1,5 +1,17 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectCurrentUser } from '../../store/slices/authSlice';
+import { selectTransactions, selectFinancialSummary, addTransaction } from '../../store/slices/transactionSlice';
+import {
+  selectSpendingCategories,
+  selectSubscriptions,
+  selectIsDemoSubscriptions,
+  selectInsights,
+  removeSubscription,
+} from '../../store/slices/dashboardSlice';
+import { selectLanguage, toggleSidebar, openAddExpense, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
+import { getPathForPage } from '../../utils/navigation';
 import Panel from '../chirag/Panel';
 import ListRow from '../chirag/ListRow';
 import InstantAddBars from '../chirag/InstantAddBars';
@@ -11,11 +23,21 @@ import { formatCurrency } from '../../utils/finance';
 import { translate } from '../../utils/i18n';
 
 export default function Dashboard() {
-  const {
-    transactions, addTransaction, financialSummary, spendingCategories,
-    subscriptions, isDemoSubscriptions, insights, removeSubscription,
-    currentUser, language, navigateTo, toggleSidebar, openAddExpense,
-  } = useFinance();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const transactions = useAppSelector(selectTransactions);
+  const financialSummary = useAppSelector(selectFinancialSummary);
+  const spendingCategories = useAppSelector(selectSpendingCategories);
+  const subscriptions = useAppSelector(selectSubscriptions);
+  const isDemoSubscriptions = useAppSelector(selectIsDemoSubscriptions);
+  const insights = useAppSelector(selectInsights);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const language = useAppSelector(selectLanguage);
+
+  const navigateTo = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
 
   const t = (text) => translate(text, language);
   const score = financialSummary.healthScore;
@@ -27,18 +49,18 @@ export default function Dashboard() {
     <>
       <header className="dashboard-header">
         <div className="header-left">
-          <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar}>☰</button>
+          <button type="button" className="sidebar-toggle-btn" onClick={() => dispatch(toggleSidebar())}>☰</button>
           <div>
             <h1 className="header-title">{t('Welcome back')}, {currentUser?.name?.split(' ')[0] || 'there'}!</h1>
             <p className="header-subtitle">{t('Your AI financial coach — Financial overview')}</p>
           </div>
         </div>
         <div className="header-actions">
-          <button type="button" className="btn-primary" onClick={() => openAddExpense('Food')}>{t('+ Add Transaction')}</button>
+          <button type="button" className="btn-primary" onClick={() => dispatch(openAddExpense('Food'))}>{t('+ Add Transaction')}</button>
         </div>
       </header>
 
-      <div className="dashboard-instant-add-banner"><InstantAddBars onAddTransaction={addTransaction} /></div>
+      <div className="dashboard-instant-add-banner"><InstantAddBars onAddTransaction={(tx) => dispatch(addTransaction(tx))} /></div>
 
       <div className="dashboard-grid">
         <div className="grid-left-col">
@@ -75,7 +97,7 @@ export default function Dashboard() {
               <div className="list-container">
                 {!subscriptions.length
                   ? <p className="panel-footer-note" style={{ marginTop: 0 }}>No subscriptions added yet.</p>
-                  : subscriptions.slice(0, 5).map((item) => <ListRow key={item.id || item.name} {...item} onDelete={() => removeSubscription(item.id || item.name)} />)}
+                  : subscriptions.slice(0, 5).map((item) => <ListRow key={item.id || item.name} {...item} onDelete={() => dispatch(removeSubscription(item.id || item.name))} />)}
               </div>
             </Panel>
           </div>

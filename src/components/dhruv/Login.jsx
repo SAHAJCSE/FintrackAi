@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { authenticateUser, setIsRegistering } from '../../store/slices/authSlice';
+import { clearTransactions } from '../../store/slices/transactionSlice';
+import { resetDashboardData } from '../../store/slices/dashboardSlice';
+import { selectTheme, selectLanguage, toggleTheme, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
+import { getPathForPage } from '../../utils/navigation';
 import '../../login.css';
 import LanguageSelector from '../sahaj/LanguageSelector';
 import { translate } from '../../utils/i18n';
@@ -19,13 +25,20 @@ const DEMO_BTN_STYLE = {
 };
 
 function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const theme = useAppSelector(selectTheme);
+  const language = useAppSelector(selectLanguage);
+  const t = (text) => translate(text, language);
+  const navigateTo = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
   const goToSignup = onNavigateToCreateAccount || (() => {
-    finance.setIsRegistering(true);
-    finance.navigateTo('register', '/register');
+    dispatch(setIsRegistering(true));
+    navigateTo('register', '/register');
   });
-  const goHome = onBackToHome || (() => finance.navigateTo('home', '/'));
+  const goHome = onBackToHome || (() => navigateTo('home', '/'));
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
@@ -33,16 +46,21 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
-  const isDark = finance.theme === 'dark';
+  const isDark = theme === 'dark';
 
   // Shared login runner for both normal sign in and quick demo sign in
   const runLogin = (email, password, delay = 250) => {
     setError('');
     setLoading(true);
     setTimeout(() => {
-      const result = finance.login({ email, password });
+      const result = dispatch(authenticateUser({ email, password }));
       setLoading(false);
       if (!result.success) return setError(t(result.error));
+      if (!result.isDemoLogin) {
+        dispatch(clearTransactions());
+        dispatch(resetDashboardData());
+      }
+      navigateTo('dashboard', '/dashboard');
       if (onLogin) onLogin(result.user);
     }, delay);
   };
@@ -95,7 +113,7 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
               <button
                 type="button"
                 className="auth-theme-toggle"
-                onClick={finance.toggleTheme}
+                onClick={() => dispatch(toggleTheme())}
                 aria-label={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
                 title={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
               >

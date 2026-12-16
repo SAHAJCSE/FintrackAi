@@ -1,6 +1,26 @@
 import React from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useFinance } from './context/FinanceContext';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from './store/hooks';
+import { selectIsLoggedIn, setIsLoggedIn, setIsRegistering, logout } from './store/slices/authSlice';
+import {
+  selectTransactions,
+  addTransaction,
+  updateTransaction,
+  deleteTransaction,
+} from './store/slices/transactionSlice';
+import {
+  selectTheme,
+  selectIsSidebarOpenMobile,
+  selectIsAddExpenseOpen,
+  selectAddExpenseDefaultCategory,
+  toggleTheme,
+  toggleSidebar,
+  setIsSidebarOpenMobile,
+  openAddExpense,
+  closeAddExpense,
+} from './store/slices/uiSlice';
+import StoreEffects from './store/StoreEffects';
+import { getPathForPage } from './utils/navigation';
 import HomePage from './components/dhruv/HomePage';
 import Login from './components/dhruv/Login';
 import CreateAccount from './components/dhruv/CreateAccount';
@@ -25,14 +45,14 @@ import ToastContainer from './components/chirag/ToastContainer';
 import MobileBottomNav from './components/sahaj/MobileBottomNav';
 
 function ProtectedRoute({ children }) {
-  const { isLoggedIn } = useFinance();
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
   const location = useLocation();
   if (!isLoggedIn) return <Navigate to="/login" state={{ from: location }} replace />;
   return children;
 }
 
 function PublicOnlyRoute({ children }) {
-  const { isLoggedIn } = useFinance();
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
   const location = useLocation();
   const from = location.state?.from?.pathname || '/dashboard';
   if (isLoggedIn) return <Navigate to={from} replace />;
@@ -40,24 +60,23 @@ function PublicOnlyRoute({ children }) {
 }
 
 function PageShell({ pageClass, mainClass, showBar = true, children }) {
-  const {
-    toggleSidebar, navigateTo,
-    isSidebarOpenMobile, setIsSidebarOpenMobile,
-  } = useFinance();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const isSidebarOpenMobile = useAppSelector(selectIsSidebarOpenMobile);
 
   return (
     <div className={pageClass}>
       {isSidebarOpenMobile && (
-        <div className="sidebar-backdrop" onClick={() => setIsSidebarOpenMobile(false)} />
+        <div className="sidebar-backdrop" onClick={() => dispatch(setIsSidebarOpenMobile(false))} />
       )}
       <Sidebar />
       <main className={mainClass}>
         {showBar && (
           <div className="view-header-bar">
-            <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar} title="Toggle Sidebar Menu">
+            <button type="button" className="sidebar-toggle-btn" onClick={() => dispatch(toggleSidebar())} title="Toggle Sidebar Menu">
               ☰
             </button>
-            <button type="button" className="btn-primary" onClick={() => navigateTo('dashboard', '/dashboard')}>
+            <button type="button" className="btn-primary" onClick={() => { dispatch(setIsSidebarOpenMobile(false)); navigate('/dashboard'); }}>
               ← Back to Dashboard
             </button>
           </div>
@@ -69,12 +88,18 @@ function PageShell({ pageClass, mainClass, showBar = true, children }) {
 }
 
 function App() {
-  const {
-    transactions, addTransaction, updateTransaction, deleteTransaction,
-    isLoggedIn, setIsLoggedIn, setIsRegistering, logout,
-    theme, toggleTheme, navigateTo, toggleSidebar,
-    isAddExpenseOpen, addExpenseDefaultCategory, openAddExpense, closeAddExpense,
-  } = useFinance();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const transactions = useAppSelector(selectTransactions);
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
+  const theme = useAppSelector(selectTheme);
+  const isAddExpenseOpen = useAppSelector(selectIsAddExpenseOpen);
+  const addExpenseDefaultCategory = useAppSelector(selectAddExpenseDefaultCategory);
+
+  const navigateTo = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
 
   const authRedirect = (target) => () => navigateTo(isLoggedIn ? target : 'login', isLoggedIn ? `/${target}` : '/login');
 
@@ -88,8 +113,9 @@ function App() {
 
   return (
     <>
+      <StoreEffects />
       <ToastContainer />
-      {isAddExpenseOpen && <AddExpense onClose={closeAddExpense} defaultCategory={addExpenseDefaultCategory} />}
+      {isAddExpenseOpen && <AddExpense onClose={() => dispatch(closeAddExpense())} defaultCategory={addExpenseDefaultCategory} />}
 
       <Routes>
         <Route
@@ -101,9 +127,9 @@ function App() {
               onNavigateToSignup={() => navigateTo('register', '/register')}
               onNavigateToScanner={() => navigateTo(isLoggedIn ? 'scanner' : 'login', isLoggedIn ? '/receipt-scanner' : '/login')}
               onNavigateToAiCoach={() => navigateTo(isLoggedIn ? 'aicoach' : 'login', isLoggedIn ? '/ai-coach' : '/login')}
-              onLogout={logout}
+              onLogout={() => { dispatch(logout()); navigateTo('home', '/'); }}
               theme={theme}
-              onToggleTheme={toggleTheme}
+              onToggleTheme={() => dispatch(toggleTheme())}
               isLoggedIn={isLoggedIn}
             />
           }
@@ -115,8 +141,8 @@ function App() {
           element={
             <PublicOnlyRoute>
               <Login
-                onLogin={() => { setIsLoggedIn(true); navigateTo('dashboard', '/dashboard'); }}
-                onNavigateToCreateAccount={() => { setIsRegistering(true); navigateTo('register', '/register'); }}
+                onLogin={() => { dispatch(setIsLoggedIn(true)); navigateTo('dashboard', '/dashboard'); }}
+                onNavigateToCreateAccount={() => { dispatch(setIsRegistering(true)); navigateTo('register', '/register'); }}
                 onBackToHome={() => navigateTo('home', '/')}
               />
             </PublicOnlyRoute>
@@ -127,8 +153,8 @@ function App() {
           element={
             <PublicOnlyRoute>
               <CreateAccount
-                onLogin={() => { setIsLoggedIn(true); setIsRegistering(false); navigateTo('dashboard', '/dashboard'); }}
-                onBackToLogin={() => { setIsRegistering(false); navigateTo('login', '/login'); }}
+                onLogin={() => { dispatch(setIsLoggedIn(true)); dispatch(setIsRegistering(false)); navigateTo('dashboard', '/dashboard'); }}
+                onBackToLogin={() => { dispatch(setIsRegistering(false)); navigateTo('login', '/login'); }}
                 onBackToHome={() => navigateTo('home', '/')}
               />
             </PublicOnlyRoute>
@@ -136,17 +162,17 @@ function App() {
         />
 
         <Route path="/dashboard" element={protectedPage('dashboard-container', 'main-content', <Dashboard />, { showBar: false })} />
-        <Route path="/receipt-scanner" element={protectedPage('receipt-scanner-page', 'receipt-scanner-main', <ReceiptScanner onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onAddExpense={addTransaction} onToggleSidebar={toggleSidebar} />, { showBar: false })} />
-        <Route path="/voice-finance" element={protectedPage('voice-finance-page', 'voice-finance-main', <VoiceFinancePage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />, { showBar: false })} />
+        <Route path="/receipt-scanner" element={protectedPage('receipt-scanner-page', 'receipt-scanner-main', <ReceiptScanner onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onAddExpense={(tx) => dispatch(addTransaction(tx))} onToggleSidebar={() => dispatch(toggleSidebar())} />, { showBar: false })} />
+        <Route path="/voice-finance" element={protectedPage('voice-finance-page', 'voice-finance-main', <VoiceFinancePage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={() => dispatch(toggleSidebar())} />, { showBar: false })} />
         <Route path="/ai-coach" element={protectedPage('ai-coach-page', 'ai-coach-main', <AiCoach transactions={transactions} />)} />
         <Route path="/health" element={protectedPage('health-page', 'health-main', <FinancialHealth transactions={transactions} />)} />
         <Route path="/budget" element={protectedPage('budget-page', 'budget-main', <BudgetPrediction transactions={transactions} />)} />
-        <Route path="/no-spend" element={protectedPage('ns-page-wrapper', 'ns-main-container', <NoSpendHeatmap transactions={transactions} onAddExpense={addTransaction} />)} />
+        <Route path="/no-spend" element={protectedPage('ns-page-wrapper', 'ns-main-container', <NoSpendHeatmap transactions={transactions} onAddExpense={(tx) => dispatch(addTransaction(tx))} />)} />
         <Route path="/money-river" element={protectedPage('money-river-page-wrapper', 'money-river-main', <MoneyRiver transactions={transactions} />)} />
         <Route path="/jars" element={protectedPage('jars-page-wrapper', 'jars-main', <Jars />)} />
         <Route path="/split" element={protectedPage('split-page-wrapper', 'split-main', <Split />)} />
-        <Route path="/subscriptions" element={protectedPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />)} />
-        <Route path="/transactions" element={protectedPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />)} />
+        <Route path="/subscriptions" element={protectedPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={() => dispatch(toggleSidebar())} />)} />
+        <Route path="/transactions" element={protectedPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={() => dispatch(toggleSidebar())} />)} />
         <Route
           path="/instant-add"
           element={protectedPage(
@@ -160,9 +186,9 @@ function App() {
                   Add income or expense transactions in seconds with smart auto-detection of amounts, dates, and categories.
                 </p>
               </div>
-              <div className="instant-add-card"><InstantAddBars onAddTransaction={addTransaction} /></div>
+              <div className="instant-add-card"><InstantAddBars onAddTransaction={(tx) => dispatch(addTransaction(tx))} /></div>
               <div className="instant-recent-section">
-                <LatestTransactions transactions={transactions} onDeleteTransaction={deleteTransaction} onEditTransaction={updateTransaction} onAddTransaction={openAddExpense} />
+                <LatestTransactions transactions={transactions} onDeleteTransaction={(id) => dispatch(deleteTransaction(id))} onEditTransaction={(id, data) => dispatch(updateTransaction({ id, updatedData: data }))} onAddTransaction={(cat) => dispatch(openAddExpense(cat))} />
               </div>
             </div>
           )}

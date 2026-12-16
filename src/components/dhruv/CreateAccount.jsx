@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { registerUser, setIsRegistering } from '../../store/slices/authSlice';
+import { clearTransactions } from '../../store/slices/transactionSlice';
+import { resetDashboardData } from '../../store/slices/dashboardSlice';
+import { selectTheme, selectLanguage, toggleTheme, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
+import { getPathForPage } from '../../utils/navigation';
 import '../../login.css';
 import LanguageSelector from '../sahaj/LanguageSelector';
 import { translate } from '../../utils/i18n';
@@ -12,13 +18,20 @@ const BACK_BTN_STYLE = {
 };
 
 function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const theme = useAppSelector(selectTheme);
+  const language = useAppSelector(selectLanguage);
+  const t = (text) => translate(text, language);
+  const navigateTo = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
   const goToLogin = onBackToLogin || (() => {
-    finance.setIsRegistering(false);
-    finance.navigateTo('login', '/login');
+    dispatch(setIsRegistering(false));
+    navigateTo('login', '/login');
   });
-  const goHome = onBackToHome || (() => finance.navigateTo('home', '/'));
+  const goHome = onBackToHome || (() => navigateTo('home', '/'));
 
   // Keep all input fields in one simple state object
   const [form, setForm] = useState({ name: '', email: '', password: '' });
@@ -27,7 +40,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
-  const isDark = finance.theme === 'dark';
+  const isDark = theme === 'dark';
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -46,9 +59,12 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
 
     setLoading(true);
     setTimeout(() => {
-      const result = finance.signup({ name, email, password });
+      const result = dispatch(registerUser({ name, email, password }));
       setLoading(false);
       if (!result.success) return setError(t(result.error));
+      dispatch(clearTransactions());
+      dispatch(resetDashboardData());
+      navigateTo('dashboard', '/dashboard');
       if (onLogin) onLogin(result.user);
     }, 300);
   };
@@ -92,7 +108,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
               <button
                 type="button"
                 className="auth-theme-toggle"
-                onClick={finance.toggleTheme}
+                onClick={() => dispatch(toggleTheme())}
                 aria-label={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
                 title={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
               >

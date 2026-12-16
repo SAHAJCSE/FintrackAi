@@ -1,5 +1,10 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectIsLoggedIn } from '../../store/slices/authSlice';
+import { selectTransactions, selectCategoryTotals } from '../../store/slices/transactionSlice';
+import { selectTheme, selectLanguage, toggleTheme as toggleThemeAction, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
+import { getPathForPage } from '../../utils/navigation';
 import { formatCurrency } from '../../utils/finance';
 import { translate } from '../../utils/i18n';
 import LanguageSelector from '../sahaj/LanguageSelector';
@@ -31,23 +36,35 @@ const FEATURES = [
 const LOCALES = { en: 'en-IN', hi: 'hi-IN', pa: 'pa-IN' };
 
 function HomePage(props) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
-  const theme = props.theme || finance.theme;
-  const isLoggedIn = props.isLoggedIn ?? finance.isLoggedIn;
-  const toggleTheme = props.onToggleTheme || finance.toggleTheme;
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const storeTheme = useAppSelector(selectTheme);
+  const storeLanguage = useAppSelector(selectLanguage);
+  const storeIsLoggedIn = useAppSelector(selectIsLoggedIn);
+  const storeTransactions = useAppSelector(selectTransactions);
+  const storeCategoryTotals = useAppSelector(selectCategoryTotals);
+
+  const t = (text) => translate(text, storeLanguage);
+  const theme = props.theme || storeTheme;
+  const isLoggedIn = props.isLoggedIn ?? storeIsLoggedIn;
+  const toggleTheme = props.onToggleTheme || (() => dispatch(toggleThemeAction()));
+
+  const navigateTo = (page, path) => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate(getPathForPage(page, path));
+  };
 
   const goProtected = (page, path) =>
-    finance.navigateTo(finance.isLoggedIn ? page : 'login', finance.isLoggedIn ? path : '/login');
+    navigateTo(isLoggedIn ? page : 'login', isLoggedIn ? path : '/login');
   const goDashboard = props.onNavigateToDashboard || (() => goProtected('dashboard', '/dashboard'));
-  const goLogin = props.onNavigateToLogin || (() => finance.navigateTo('login', '/login'));
-  const goSignup = props.onNavigateToSignup || (() => finance.navigateTo('register', '/register'));
+  const goLogin = props.onNavigateToLogin || (() => navigateTo('login', '/login'));
+  const goSignup = props.onNavigateToSignup || (() => navigateTo('register', '/register'));
   const scrollTo = (id) => (
     id ? document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) : window.scrollTo({ top: 0, behavior: 'smooth' })
   );
 
   // Calculate total income and expenses from saved transactions
-  const transactions = Array.isArray(finance.transactions) ? finance.transactions : [];
+  const transactions = Array.isArray(storeTransactions) ? storeTransactions : [];
   let income = 0;
   let expenses = 0;
   for (const tx of transactions) {
@@ -59,10 +76,10 @@ function HomePage(props) {
   const recentTransactions = [...transactions]
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
     .slice(0, 4);
-  const categories = Object.entries(finance.categoryTotals || {})
+  const categories = Object.entries(storeCategoryTotals || {})
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
-  const dateLocale = LOCALES[finance.language] || 'en-IN';
+  const dateLocale = LOCALES[storeLanguage] || 'en-IN';
 
   return (
     <div className={`home-root ${theme === 'light' ? 'theme-light' : 'theme-dark'}`} data-theme={theme}>

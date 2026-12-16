@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { addTransaction } from '../../store/slices/transactionSlice';
+import {
+  selectLanguage,
+  selectAddExpenseDefaultCategory,
+  closeAddExpense,
+  showToast,
+} from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
 
@@ -9,9 +16,11 @@ const CATEGORIES = [
 ];
 
 function AddExpense({ onClose, defaultCategory }) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
-  const close = onClose || finance.closeAddExpense;
+  const dispatch = useAppDispatch();
+  const language = useAppSelector(selectLanguage);
+  const storeDefaultCategory = useAppSelector(selectAddExpenseDefaultCategory);
+  const t = (text) => translate(text, language);
+  const close = onClose || (() => dispatch(closeAddExpense()));
   const today = getTodayDateString();
 
   // Keep all form fields in one simple state object
@@ -19,7 +28,7 @@ function AddExpense({ onClose, defaultCategory }) {
     type: 'debit', // 'debit' = Expense, 'credit' = Income
     merchant: '',
     amount: '',
-    category: defaultCategory || finance.addExpenseDefaultCategory || 'Food',
+    category: defaultCategory || storeDefaultCategory || 'Food',
     date: today,
   });
 
@@ -34,18 +43,18 @@ function AddExpense({ onClose, defaultCategory }) {
     const dateCheck = validateDate(form.date, { allowFuture: false, required: true, label: 'Transaction date' });
 
     for (const check of [nameCheck, amountCheck, dateCheck]) {
-      if (!check.valid) return finance.showToast(check.error, 'error');
+      if (!check.valid) return dispatch(showToast(check.error, 'error'));
     }
 
     // Store expenses as negative amounts and income as positive amounts
-    finance.addTransaction({
+    dispatch(addTransaction({
       merchant: nameCheck.value,
       amount: isIncome ? amountCheck.value : -amountCheck.value,
       category: isIncome ? 'Income' : form.category,
       date: dateCheck.value,
-    });
+    }));
 
-    finance.showToast(`Added ${nameCheck.value} (₹${amountCheck.value.toLocaleString('en-IN')})`, 'success');
+    dispatch(showToast(`Added ${nameCheck.value} (₹${amountCheck.value.toLocaleString('en-IN')})`, 'success'));
     close();
   };
 

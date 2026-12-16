@@ -1,10 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppSelector } from '../../store/hooks';
+import { selectIsLoggedIn } from '../../store/slices/authSlice';
+import { selectTheme, selectLanguage } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 
 export default function NotFound() {
-  const { theme, language, isLoggedIn } = useFinance();
+  const theme = useAppSelector(selectTheme);
+  const language = useAppSelector(selectLanguage);
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
   const t = (text) => translate(text, language);
 
   return (

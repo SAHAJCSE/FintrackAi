@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import './NoSpendHeatmap.css';
 import { formatCurrency } from '../../utils/finance';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectTransactions, addTransaction } from '../../store/slices/transactionSlice';
+import { selectTheme, selectLanguage, showToast } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 import { validateAmount, validateDate } from '../../utils/validation';
 
@@ -54,12 +56,15 @@ const getInitialYear = (fallback) => {
 };
 
 function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAddExpense }) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
-  const dateLocale = DATE_LOCALES[finance.language] || 'en-IN';
-  const weekdayLabels = WEEKDAYS[finance.language] || WEEKDAYS.en;
-  const transactions = propTransactions || finance.transactions || [];
-  const onAddExpense = propOnAddExpense || finance.addTransaction;
+  const dispatch = useAppDispatch();
+  const ctxTransactions = useAppSelector(selectTransactions);
+  const theme = useAppSelector(selectTheme);
+  const language = useAppSelector(selectLanguage);
+  const t = (text) => translate(text, language);
+  const dateLocale = DATE_LOCALES[language] || 'en-IN';
+  const weekdayLabels = WEEKDAYS[language] || WEEKDAYS.en;
+  const transactions = propTransactions || ctxTransactions || [];
+  const onAddExpense = propOnAddExpense || ((tx) => dispatch(addTransaction(tx)));
 
   const { today, todayStr, currentYear } = useMemo(() => {
     const now = new Date();
@@ -99,7 +104,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
     });
 
     if (totalSpent === 0) {
-      const isLight = finance.theme === 'light';
+      const isLight = theme === 'light';
       return {
         dateStr, totalSpent: 0, totalIncome, status: 'empty', transactions: txList,
         color: isLight ? '#f1f5f9' : '#161a22',
@@ -137,10 +142,10 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
   const handleSaveExpense = (e) => {
     e.preventDefault();
     const dateCheck = validateDate(selectedDate, { allowFuture: false, required: true, label: 'Expense date' });
-    if (!dateCheck.valid) return finance.showToast(dateCheck.error, 'error');
+    if (!dateCheck.valid) return dispatch(showToast(dateCheck.error, 'error'));
 
     const amountCheck = validateAmount(newAmount, 'Amount');
-    if (!amountCheck.valid) return finance.showToast(amountCheck.error, 'error');
+    if (!amountCheck.valid) return dispatch(showToast(amountCheck.error, 'error'));
 
     const newTx = {
       merchant: newMerchant.trim() || 'Expense',
@@ -150,7 +155,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
     };
 
     onAddExpense(newTx);
-    finance.showToast(`Logged ${newTx.merchant} (₹${amountCheck.value.toLocaleString('en-IN')})`, 'success');
+    dispatch(showToast(`Logged ${newTx.merchant} (₹${amountCheck.value.toLocaleString('en-IN')})`, 'success'));
     setNewAmount('');
     setNewMerchant('');
     setIsAddingExpense(false);
@@ -208,7 +213,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
     return { weeks: weekList, monthHeaders: headers };
   }, [heatmapYear, dateLocale]);
 
-  const selectedStats = useMemo(() => getDateStats(selectedDate), [selectedDate, txByDate, finance.theme]);
+  const selectedStats = useMemo(() => getDateStats(selectedDate), [selectedDate, txByDate, theme]);
 
   // Monthly calendar cells
   const monthlyCalendarCells = useMemo(() => {
@@ -228,7 +233,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
     });
 
     return [...blanks, ...days];
-  }, [viewYear, viewMonth, selectedDate, todayStr, txByDate, finance.theme]);
+  }, [viewYear, viewMonth, selectedDate, todayStr, txByDate, theme]);
 
   const viewMonthName = new Date(viewYear, viewMonth, 1).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' });
 
