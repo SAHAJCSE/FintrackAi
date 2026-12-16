@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import stocksHandler from './api/stocks.js';
@@ -26,29 +26,34 @@ function localStocksApiPlugin() {
   };
 }
 
-const stockProxyConfig = {
-  '/api/stocks': {
-    target: 'https://query1.finance.yahoo.com',
-    changeOrigin: true,
-    rewrite: (p) => p.replace(/^\/api\/stocks/, ''),
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    },
-  },
-};
+// Standard Vite config for React with @ alias and env-backed /api/stocks proxy
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const yahooTarget = process.env.YAHOO_FINANCE_HOST || env.YAHOO_FINANCE_HOST || 'https://query1.finance.yahoo.com';
 
-// Standard Vite config for React with @ alias
-export default defineConfig({
-  plugins: [react(), localStocksApiPlugin()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
+  const stockProxyConfig = {
+    '/api/stocks': {
+      target: yahooTarget,
+      changeOrigin: true,
+      rewrite: (p) => p.replace(/^\/api\/stocks/, ''),
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
     },
-  },
-  server: {
-    proxy: stockProxyConfig,
-  },
-  preview: {
-    proxy: stockProxyConfig,
-  },
+  };
+
+  return {
+    plugins: [react(), localStocksApiPlugin()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src'),
+      },
+    },
+    server: {
+      proxy: stockProxyConfig,
+    },
+    preview: {
+      proxy: stockProxyConfig,
+    },
+  };
 });

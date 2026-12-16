@@ -20,11 +20,16 @@ const WATCHLIST = {
   ],
 };
 
+const YAHOO_HOSTS = [
+  process.env.YAHOO_FINANCE_HOST || 'https://query1.finance.yahoo.com',
+  process.env.YAHOO_FINANCE_FALLBACK_HOST || 'https://query2.finance.yahoo.com',
+];
+
 async function fetchStock(symbol, sector) {
   const path = `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
   const headers = { 'User-Agent': 'Mozilla/5.0' };
 
-  for (const host of ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com']) {
+  for (const host of YAHOO_HOSTS) {
     const res = await fetch(`${host}${path}`, { headers });
     if (!res.ok) continue;
 

@@ -1,10 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { formatCurrency } from '../../utils/finance';
 import { translate } from '../../utils/i18n';
 import { validateAmount, validateRequiredText, normalizeDateString } from '../../utils/validation';
+import { useDebounce } from '../../hooks/useDebounce';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
 import '../../proFeatures.css';
+
+const PAGE_SIZE = Math.max(1, Number(import.meta.env.VITE_PAGE_SIZE) || 10);
 
 // Popular subscription presets for quick 1-click addition
 const POPULAR_PRESETS = [
@@ -37,10 +40,16 @@ function Subscriptions({ onBackToDashboard }) {
 
   const t = (text) => translate(text, language);
 
-  // View & Filter states
+  // View, Filter, Debounce & Pagination states
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 250);
+  const activeSearch = searchQuery.trim() === '' ? '' : debouncedSearch;
+  const [browseMode, setBrowseMode] = useState('pages'); // 'pages' | 'infinite'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const sentinelRef = useRef(null);
   const [showAiTip, setShowAiTip] = useState(true);
 
   // Modal states
@@ -78,12 +87,12 @@ function Subscriptions({ onBackToDashboard }) {
     return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   };
 
-  // Filtered Subscriptions
+  // Filtered Subscriptions (using debounced search)
   const filteredSubscriptions = useMemo(() => {
     let list = [...subscriptions];
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+    if (activeSearch.trim()) {
+      const q = activeSearch.toLowerCase().trim();
       list = list.filter(
         (sub) =>
           sub.name?.toLowerCase().includes(q) ||
@@ -105,7 +114,43 @@ function Subscriptions({ onBackToDashboard }) {
     });
 
     return list;
-  }, [subscriptions, searchQuery, selectedCategory]);
+  }, [subscriptions, activeSearch, selectedCategory]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSubscriptions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setVisibleCount(PAGE_SIZE);
+  }, [activeSearch, selectedCategory, browseMode]);
+
+  useEffect(() => {
+    if (browseMode !== 'infinite') return undefined;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) =>
+            prev < filteredSubscriptions.length ? Math.min(filteredSubscriptions.length, prev + PAGE_SIZE) : prev
+          );
+        }
+      },
+      { rootMargin: '120px' }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [browseMode, filteredSubscriptions.length]);
+
+  const displayedSubscriptions = useMemo(() => {
+    if (browseMode === 'infinite') {
+      return filteredSubscriptions.slice(0, visibleCount);
+    }
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredSubscriptions.slice(start, start + PAGE_SIZE);
+  }, [filteredSubscriptions, browseMode, safePage, visibleCount]);
 
   // Key Summary Metrics
   const metrics = useMemo(() => {
@@ -437,7 +482,7 @@ function Subscriptions({ onBackToDashboard }) {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="sub-clean-grid">
-          {filteredSubscriptions.map((sub) => {
+          {displayedSubscriptions.map((sub) => {
             const daysLeft = getDaysUntilRenewal(sub.renewalDate);
             const isPaused = sub.status === 'paused';
             const catColor = getCategoryColor(sub.category);
@@ -574,7 +619,7 @@ function Subscriptions({ onBackToDashboard }) {
               </tr>
             </thead>
             <tbody>
-              {filteredSubscriptions.map((sub) => {
+              {displayedSubscriptions.map((sub) => {
                 const daysLeft = getDaysUntilRenewal(sub.renewalDate);
                 const isPaused = sub.status === 'paused';
                 const catColor = getCategoryColor(sub.category);
@@ -662,6 +707,71 @@ function Subscriptions({ onBackToDashboard }) {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {filteredSubscriptions.length > 0 && (
+        <div className="tx-pagination-bar">
+          <div className="tx-pagination-info">
+            <span>
+              Showing {displayedSubscriptions.length} of {filteredSubscriptions.length}
+              {searchQuery !== activeSearch ? ' (searching...)' : ''}
+            </span>
+            <div className="tx-mode-switch" role="group" aria-label="Subscriptions browse mode">
+              <button
+                type="button"
+                className={`tx-mode-btn ${browseMode === 'pages' ? 'active' : ''}`}
+                onClick={() => setBrowseMode('pages')}
+              >
+                Pages
+              </button>
+              <button
+                type="button"
+                className={`tx-mode-btn ${browseMode === 'infinite' ? 'active' : ''}`}
+                onClick={() => setBrowseMode('infinite')}
+              >
+                Infinite Scroll
+              </button>
+            </div>
+          </div>
+
+          {browseMode === 'pages' ? (
+            <div className="tx-pagination-controls">
+              <button
+                type="button"
+                className="tx-page-btn"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Prev
+              </button>
+              <span className="tx-page-indicator">
+                Page {safePage} of {totalPages}
+              </span>
+              <button
+                type="button"
+                className="tx-page-btn"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          ) : (
+            <div ref={sentinelRef} className="tx-infinite-footer">
+              {visibleCount < filteredSubscriptions.length ? (
+                <button
+                  type="button"
+                  className="tx-page-btn"
+                  onClick={() => setVisibleCount((prev) => Math.min(filteredSubscriptions.length, prev + PAGE_SIZE))}
+                >
+                  Load more ({filteredSubscriptions.length - visibleCount} remaining)
+                </button>
+              ) : (
+                <span className="tx-page-indicator">All {filteredSubscriptions.length} loaded</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

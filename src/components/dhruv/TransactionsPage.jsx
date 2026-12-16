@@ -1,5 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useFinance } from '../../context/FinanceContext';
+import { useDebounce } from '../../hooks/useDebounce';
+
+const PAGE_SIZE = Math.max(1, Number(import.meta.env.VITE_PAGE_SIZE) || 10);
 
 function TransactionsPage() {
   const {
@@ -7,17 +10,23 @@ function TransactionsPage() {
     openAddExpense,
   } = useFinance();
 
-  // Search & Date Filter States
+  // Search, Date Filter, Pagination & Infinite Scroll States
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 250);
+  const activeSearch = searchQuery.trim() === '' ? '' : debouncedSearch;
   const [selectedDate, setSelectedDate] = useState('');
+  const [browseMode, setBrowseMode] = useState('pages'); // 'pages' | 'infinite'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const sentinelRef = useRef(null);
 
   // Filtered transactions (derived purely from FinanceContext transactions)
   const filteredTransactions = useMemo(() => {
     let list = Array.isArray(transactions) ? [...transactions] : [];
 
-    // Search filter: matching name or merchant
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+    // Debounced search filter: matching name or merchant
+    if (activeSearch.trim()) {
+      const q = activeSearch.toLowerCase().trim();
       list = list.filter((tx) =>
         (tx.merchant || '').toLowerCase().includes(q)
       );
@@ -29,7 +38,43 @@ function TransactionsPage() {
     }
 
     return list;
-  }, [transactions, searchQuery, selectedDate]);
+  }, [transactions, activeSearch, selectedDate]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setVisibleCount(PAGE_SIZE);
+  }, [activeSearch, selectedDate, browseMode]);
+
+  useEffect(() => {
+    if (browseMode !== 'infinite') return undefined;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleCount((prev) =>
+            prev < filteredTransactions.length ? Math.min(filteredTransactions.length, prev + PAGE_SIZE) : prev
+          );
+        }
+      },
+      { rootMargin: '120px' }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [browseMode, filteredTransactions.length]);
+
+  const visibleTransactions = useMemo(() => {
+    if (browseMode === 'infinite') {
+      return filteredTransactions.slice(0, visibleCount);
+    }
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredTransactions.slice(start, start + PAGE_SIZE);
+  }, [filteredTransactions, browseMode, safePage, visibleCount]);
 
   const clearDateFilter = () => {
     setSelectedDate('');
@@ -193,7 +238,7 @@ function TransactionsPage() {
               </tr>
             </thead>
             <tbody>
-              {filteredTransactions.map((tx) => {
+              {visibleTransactions.map((tx) => {
                 const isIncome = Number(tx.amount) > 0;
                 const absAmount = Math.abs(Number(tx.amount) || 0).toLocaleString('en-IN');
                 const formattedAmount = isIncome ? `+₹${absAmount}` : `-₹${absAmount}`;
@@ -235,6 +280,69 @@ function TransactionsPage() {
               })}
             </tbody>
           </table>
+
+          <div className="tx-pagination-bar">
+            <div className="tx-pagination-info">
+              <span>
+                Showing {visibleTransactions.length} of {filteredTransactions.length}
+                {searchQuery !== activeSearch ? ' (searching...)' : ''}
+              </span>
+              <div className="tx-mode-switch" role="group" aria-label="Browse mode">
+                <button
+                  type="button"
+                  className={`tx-mode-btn ${browseMode === 'pages' ? 'active' : ''}`}
+                  onClick={() => setBrowseMode('pages')}
+                >
+                  Pages
+                </button>
+                <button
+                  type="button"
+                  className={`tx-mode-btn ${browseMode === 'infinite' ? 'active' : ''}`}
+                  onClick={() => setBrowseMode('infinite')}
+                >
+                  Infinite Scroll
+                </button>
+              </div>
+            </div>
+
+            {browseMode === 'pages' ? (
+              <div className="tx-pagination-controls">
+                <button
+                  type="button"
+                  className="tx-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                >
+                  Prev
+                </button>
+                <span className="tx-page-indicator">
+                  Page {safePage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="tx-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            ) : (
+              <div ref={sentinelRef} className="tx-infinite-footer">
+                {visibleCount < filteredTransactions.length ? (
+                  <button
+                    type="button"
+                    className="tx-page-btn"
+                    onClick={() => setVisibleCount((prev) => Math.min(filteredTransactions.length, prev + PAGE_SIZE))}
+                  >
+                    Load more ({filteredTransactions.length - visibleCount} remaining)
+                  </button>
+                ) : (
+                  <span className="tx-page-indicator">All {filteredTransactions.length} loaded</span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
