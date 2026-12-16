@@ -24,20 +24,23 @@ function BudgetPrediction({ transactions: propTransactions }) {
     return Math.round(totalSpent);
   }, [transactions]);
 
-  // Aggregate spending by category
-  const spendingByCategory = {};
-  for (let i = 0; i < transactions.length; i += 1) {
-    const transaction = transactions[i];
-    if (transaction.amount < 0) {
-      const category = transaction.category;
-      spendingByCategory[category] = (spendingByCategory[category] || 0) + Math.abs(transaction.amount);
+  // Aggregate and sort spending by category
+  const { categoryEntries, diningTotal } = useMemo(() => {
+    const spendingByCategory = {};
+    for (let i = 0; i < transactions.length; i += 1) {
+      const transaction = transactions[i];
+      if (transaction.amount < 0) {
+        const category = transaction.category || 'Others';
+        spendingByCategory[category] = (spendingByCategory[category] || 0) + Math.abs(transaction.amount);
+      }
     }
-  }
 
-  const categoryEntries = Object.entries(spendingByCategory);
-  categoryEntries.sort((a, b) => b[1] - a[1]);
-
-  const diningTotal = spendingByCategory['Food'] || 0;
+    const entries = Object.entries(spendingByCategory).sort((a, b) => b[1] - a[1]);
+    return {
+      categoryEntries: entries,
+      diningTotal: spendingByCategory['Food'] || 0,
+    };
+  }, [transactions]);
 
   // Active category budget warning
   const activeWarning = useMemo(() => {
@@ -62,11 +65,11 @@ function BudgetPrediction({ transactions: propTransactions }) {
       <p className="prediction-amount">₹{prediction.toLocaleString('en-IN')}</p>
       <p className="prediction-sub">{t('Total spending across all categories for this period.')}</p>
       {activeWarning ? (
-        <p className="prediction-warning">
+        <p className="prediction-warning" role="status">
           {activeWarning}
         </p>
       ) : diningTotal > 0 ? (
-        <p className="prediction-warning">
+        <p className="prediction-warning" role="status">
           {t('Possible overspend on dining by week 5.').replace('{amount}', `₹${Math.round(diningTotal * 0.1 / 10) * 10}`)}
         </p>
       ) : null}
@@ -75,23 +78,19 @@ function BudgetPrediction({ transactions: propTransactions }) {
         <div className="budget-breakdown">
           <p className="budget-breakdown-title">{t('Spending by category')}</p>
           <ul className="budget-breakdown-list">
-            {categoryEntries.map((entry) => {
-              const category = entry[0];
-              const amount = entry[1];
-              return (
-                <li key={category} className="budget-breakdown-row">
-                  <span className="budget-breakdown-name">{t(category)}</span>
-                  <span className="budget-breakdown-value">
-                    ₹{Math.round(amount).toLocaleString('en-IN')}
-                  </span>
-                </li>
-              );
-            })}
+            {categoryEntries.map(([category, amount]) => (
+              <li key={category} className="budget-breakdown-row">
+                <span className="budget-breakdown-name">{t(category)}</span>
+                <span className="budget-breakdown-value">
+                  ₹{Math.round(amount).toLocaleString('en-IN')}
+                </span>
+              </li>
+            ))}
           </ul>
         </div>
       ) : (
         <p style={{ color: '#8e8d9a', fontSize: '13px', marginTop: '12px', fontStyle: 'italic' }}>
-          No category expenses recorded yet.
+          {t('No category expenses recorded yet.')}
         </p>
       )}
     </div>
