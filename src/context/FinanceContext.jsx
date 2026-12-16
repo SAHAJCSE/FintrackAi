@@ -1,13 +1,29 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '../utils/finance';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import {
+  defaultUsers as authDefaultUsers,
+  STORAGE_KEY_USERS as AUTH_STORAGE_KEY_USERS,
+  STORAGE_KEY_CURRENT_USER as AUTH_STORAGE_KEY_CURRENT_USER,
+  authenticateUser,
+  registerUser,
+  logout as logoutAction,
+  setCurrentUser as setCurrentUserAction,
+  setIsLoggedIn as setIsLoggedInAction,
+  setIsRegistering as setIsRegisteringAction,
+  selectUsers,
+  selectCurrentUser,
+  selectIsLoggedIn,
+  selectIsRegistering,
+} from '../store/slices/authSlice';
 
 // LocalStorage Keys
 export const STORAGE_KEY_TRANSACTIONS = 'fintrack_transactions';
 export const STORAGE_KEY_THEME = 'fintrack_theme';
 export const STORAGE_KEY_BUDGETS = 'fintrack_budgets';
-export const STORAGE_KEY_USERS = 'fintrack_users';
-export const STORAGE_KEY_CURRENT_USER = 'fintrack_current_user';
+export const STORAGE_KEY_USERS = AUTH_STORAGE_KEY_USERS;
+export const STORAGE_KEY_CURRENT_USER = AUTH_STORAGE_KEY_CURRENT_USER;
 export const STORAGE_KEY_JARS = 'fintrack-pro-jars';
 export const STORAGE_KEY_SPLIT = 'fintrack-pro-split';
 export const STORAGE_KEY_SUBSCRIPTIONS = 'fintrack_subscriptions_v2';
@@ -55,16 +71,8 @@ function getInitialSplitGroups() {
   return readCleanListFromStorage(STORAGE_KEY_SPLIT, seedSplitGroups);
 }
 
-// Default registered user (for demo and initial testing)
-export const defaultUsers = [
-  {
-    id: 'user_demo_1',
-    name: 'Rohan Sharma',
-    email: 'rohan@example.com',
-    password: 'password123',
-    createdAt: '2026-09-01T00:00:00.000Z',
-  },
-];
+// Default registered user (re-exported from authSlice)
+export const defaultUsers = authDefaultUsers;
 
 // AI insights fallback
 export const initialInsights = [
@@ -269,45 +277,11 @@ function getInitialBudgets() {
   }
 }
 
-/**
- * Safely initialize registered user accounts from localStorage.
- */
-function getInitialUsers() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_USERS);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-    // Seed default demo user into localStorage
-    localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(defaultUsers));
-    return defaultUsers;
-  } catch {
-    return defaultUsers;
-  }
-}
-
-/**
- * Safely retrieve active user session from localStorage.
- */
-function getInitialCurrentUser() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_CURRENT_USER);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed === 'object' && parsed.email) {
-        return parsed;
-      }
-    }
-  } catch {
-    // fallback to null
-  }
-  return null;
-}
-
 export const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
+  const dispatch = useAppDispatch();
+
   // 1. Transactions State (Single Source of Truth — starts empty at ₹0 for new users)
   const [transactions, setTransactions] = useState(() => (
     readCleanListFromStorage(STORAGE_KEY_TRANSACTIONS, initialTransactions)
@@ -399,33 +373,14 @@ export function FinanceProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // 3. User Accounts and Authentication State (LocalStorage backed)
-  const [users, setUsers] = useState(getInitialUsers);
-  const [currentUser, setCurrentUser] = useState(getInitialCurrentUser);
-  const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getInitialCurrentUser()));
-  const [isRegistering, setIsRegistering] = useState(false);
-
-  // Synchronize registered user accounts to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(users));
-    } catch (error) {
-      console.error('Failed to save users to localStorage:', error);
-    }
-  }, [users]);
-
-  // Synchronize active user session to localStorage
-  useEffect(() => {
-    try {
-      if (currentUser) {
-        localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(currentUser));
-      } else {
-        localStorage.removeItem(STORAGE_KEY_CURRENT_USER);
-      }
-    } catch (error) {
-      console.error('Failed to sync current user session:', error);
-    }
-  }, [currentUser]);
+  // 3. User Accounts and Authentication State (Backed by Redux authSlice)
+  const users = useAppSelector(selectUsers);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const isLoggedIn = useAppSelector(selectIsLoggedIn);
+  const isRegistering = useAppSelector(selectIsRegistering);
+  const setCurrentUser = useCallback((user) => dispatch(setCurrentUserAction(user)), [dispatch]);
+  const setIsLoggedIn = useCallback((val) => dispatch(setIsLoggedInAction(val)), [dispatch]);
+  const setIsRegistering = useCallback((val) => dispatch(setIsRegisteringAction(val)), [dispatch]);
 
   // 4. UI & Theme State
   const [theme, setTheme] = useState(getInitialTheme);
@@ -998,189 +953,39 @@ export function FinanceProvider({ children }) {
   }, []);
 
   const signup = useCallback((payload) => {
-    if (!payload) return { success: false, error: 'Registration details missing.' };
+    const result = dispatch(registerUser(payload));
+    if (!result.success) return result;
 
-    const cleanName = (payload.name || payload.fullName || '').trim();
-    const cleanEmail = (payload.email || '').trim().toLowerCase();
-    const cleanPassword = (payload.password || '').trim();
-
-    if (!cleanName) {
-      return { success: false, error: 'Please enter your full name.' };
-    }
-    if (!cleanEmail) {
-      return { success: false, error: 'Please enter your email address.' };
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(cleanEmail)) {
-      return { success: false, error: 'Please enter a valid email address (e.g. name@domain.com).' };
-    }
-
-    if (!cleanPassword || cleanPassword.length < 6) {
-      return { success: false, error: 'Password must be at least 6 characters.' };
-    }
-
-    // Refresh users from localStorage to avoid race conditions
-    let currentUsers = [];
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_USERS);
-      currentUsers = saved ? JSON.parse(saved) : users;
-      if (!Array.isArray(currentUsers)) currentUsers = defaultUsers;
-    } catch {
-      currentUsers = users;
-    }
-
-    const existingUser = currentUsers.find(
-      (u) => (u.email || '').toLowerCase() === cleanEmail
-    );
-
-    if (existingUser) {
-      return {
-        success: false,
-        error: 'An account with this email already exists. Please sign in instead.',
-      };
-    }
-
-    const newUser = {
-      id: `user_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      name: cleanName,
-      email: cleanEmail,
-      password: cleanPassword,
-      createdAt: new Date().toISOString(),
-    };
-
-    const updatedUsers = [...currentUsers, newUser];
-    setUsers(updatedUsers);
-    try {
-      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(updatedUsers));
-    } catch (err) {
-      console.error('Failed to save updated users list:', err);
-    }
-
-    // Safe session without password
-    const sessionUser = {
-      id: newUser.id,
-      name: newUser.name,
-      email: newUser.email,
-      createdAt: newUser.createdAt,
-    };
-
-    setCurrentUser(sessionUser);
-    setIsLoggedIn(true);
-    setIsRegistering(false);
     // Ensure a newly registered account starts clean with ₹0 balance and no demo data
     setTransactions([]);
     setJars([]);
     setSplitGroups([]);
     setSubscriptionsList([]);
-    try {
-      localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
-    } catch (err) {
-      console.error('Failed to save current user session:', err);
-    }
 
     navigateTo('dashboard', '/dashboard');
-    return { success: true, user: sessionUser };
-  }, [users, navigateTo]);
+    return result;
+  }, [dispatch, navigateTo]);
 
   const login = useCallback((credentials) => {
-    // If called with no credentials (e.g. legacy Quick Demo button), use demo account
-    if (!credentials || (!credentials.email && !credentials.password)) {
-      const demoAccount = users.find((u) => u.email === 'rohan@example.com') || defaultUsers[0];
-      const sessionUser = {
-        id: demoAccount.id,
-        name: demoAccount.name,
-        email: demoAccount.email,
-        createdAt: demoAccount.createdAt,
-      };
+    const result = dispatch(authenticateUser(credentials));
+    if (!result.success) return result;
 
-      setCurrentUser(sessionUser);
-      setIsLoggedIn(true);
-      setIsRegistering(false);
-      try {
-        localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
-      } catch (err) {
-        console.error('Failed to save current user session:', err);
-      }
-
-      navigateTo('dashboard', '/dashboard');
-      return { success: true, user: sessionUser };
-    }
-
-    const cleanEmail = (credentials.email || '').trim().toLowerCase();
-    const cleanPassword = (credentials.password || '').trim();
-
-    if (!cleanEmail) {
-      return { success: false, error: 'Please enter your email address.' };
-    }
-    if (!cleanPassword) {
-      return { success: false, error: 'Please enter your password.' };
-    }
-
-    // Refresh users from localStorage
-    let currentUsers = [];
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_USERS);
-      currentUsers = saved ? JSON.parse(saved) : users;
-      if (!Array.isArray(currentUsers)) currentUsers = defaultUsers;
-    } catch {
-      currentUsers = users;
-    }
-
-    const foundUser = currentUsers.find(
-      (u) => (u.email || '').toLowerCase() === cleanEmail
-    );
-
-    if (!foundUser) {
-      return {
-        success: false,
-        error: 'No account found with this email. Please check your spelling or create an account.',
-      };
-    }
-
-    if (foundUser.password !== cleanPassword) {
-      return {
-        success: false,
-        error: 'Incorrect password. Please try again.',
-      };
-    }
-
-    const sessionUser = {
-      id: foundUser.id,
-      name: foundUser.name,
-      email: foundUser.email,
-      createdAt: foundUser.createdAt,
-    };
-
-    setCurrentUser(sessionUser);
-    setIsLoggedIn(true);
-    setIsRegistering(false);
-    // Ensure a newly registered account starts clean with ₹0 balance and no demo data
-    setTransactions([]);
-    setJars([]);
-    setSplitGroups([]);
-    setSubscriptionsList([]);
-    try {
-      localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
-    } catch (err) {
-      console.error('Failed to save current user session:', err);
+    if (!result.isDemoLogin) {
+      // Ensure a newly registered account starts clean with ₹0 balance and no demo data
+      setTransactions([]);
+      setJars([]);
+      setSplitGroups([]);
+      setSubscriptionsList([]);
     }
 
     navigateTo('dashboard', '/dashboard');
-    return { success: true, user: sessionUser };
-  }, [users, navigateTo]);
+    return result;
+  }, [dispatch, navigateTo]);
 
   const logout = useCallback(() => {
-    setCurrentUser(null);
-    setIsLoggedIn(false);
-    setIsRegistering(false);
-    try {
-      localStorage.removeItem(STORAGE_KEY_CURRENT_USER);
-    } catch (err) {
-      console.error('Failed to remove current user session:', err);
-    }
+    dispatch(logoutAction());
     navigateTo('home', '/');
-  }, [navigateTo]);
+  }, [dispatch, navigateTo]);
 
   // Value object provided to all consumers
   const value = useMemo(() => ({
