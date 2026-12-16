@@ -11,19 +11,16 @@ function FinancialHealth({ transactions: propTransactions }) {
 
   const hasTransactions = transactions.length > 0;
 
-  // SECTION 1: Dynamic Score Breakdown (Max 100 pts)
-  // 1. Savings Rate (Max 40 pts)
   const savingsRate = summary.savingsRate || 0;
   let savingsPts = 0;
   if (hasTransactions) {
     if (savingsRate >= 20) {
-      savingsPts = 35;
+      savingsPts = 40;
     } else if (savingsRate > 0) {
-      savingsPts = Math.round((savingsRate / 20) * 35);
+      savingsPts = Math.round((savingsRate / 20) * 40);
     }
   }
 
-  // 2. Expense Control (Max 30 pts)
   const expenseRatio =
     summary.totalIncome > 0
       ? parseFloat(((summary.totalExpenses / summary.totalIncome) * 100).toFixed(1))
@@ -31,21 +28,19 @@ function FinancialHealth({ transactions: propTransactions }) {
   let expensePts = 0;
   if (hasTransactions) {
     if (expenseRatio <= 70) {
-      expensePts = 22;
+      expensePts = 30;
     } else if (expenseRatio < 100) {
-      expensePts = Math.round(((100 - expenseRatio) / 30) * 22);
+      expensePts = Math.round(((100 - expenseRatio) / 30) * 30);
     }
   }
 
-  // 3. Cash Flow Stability (Max 30 pts)
   const cashFlowPts = hasTransactions
-    ? Math.max(0, summary.healthScore - savingsPts - expensePts)
+    ? Math.min(30, Math.max(0, summary.healthScore - savingsPts - expensePts))
     : 0;
-  const savingsPct = summary.savingsRate.toFixed(1);
+  const savingsPct = savingsRate.toFixed(1);
 
   return (
     <div className="health-page-content">
-      {/* Existing Top Score & Status */}
       <div className="health-hero">
         <div className="health-score">
           <span className="health-score-number">{summary.healthScore}</span>
@@ -65,7 +60,6 @@ function FinancialHealth({ transactions: propTransactions }) {
         </p>
       </div>
 
-      {/* Existing Progress Bar */}
       <div className="health-progress">
         <div className="progress-bar-container">
           <div
@@ -75,7 +69,6 @@ function FinancialHealth({ transactions: propTransactions }) {
         </div>
       </div>
 
-      {/* Existing 4 Metric Cards */}
       <div className="health-grid">
         <div className="health-card">
           <p className="health-card-label">{t('Money in')}</p>
@@ -108,7 +101,6 @@ function FinancialHealth({ transactions: propTransactions }) {
         </div>
       </div>
 
-      {/* SECTION 1: Full-Width Score Breakdown (100% width) */}
       <div className="health-section-card">
         <div className="health-section-header">
           <h3 className="health-section-title">
@@ -120,7 +112,6 @@ function FinancialHealth({ transactions: propTransactions }) {
         </div>
 
         <div className="health-breakdown-list">
-          {/* 1. Savings Rate */}
           <div className="health-breakdown-item">
             <div className="health-breakdown-top">
               <span className="health-breakdown-name">{t('1. Savings Rate (Max 40 pts)')}</span>
@@ -137,7 +128,6 @@ function FinancialHealth({ transactions: propTransactions }) {
             </span>
           </div>
 
-          {/* 2. Expense Control */}
           <div className="health-breakdown-item">
             <div className="health-breakdown-top">
               <span className="health-breakdown-name">{t('2. Expense Control (Max 30 pts)')}</span>
@@ -154,7 +144,6 @@ function FinancialHealth({ transactions: propTransactions }) {
             </span>
           </div>
 
-          {/* 3. Cash Flow Stability */}
           <div className="health-breakdown-item">
             <div className="health-breakdown-top">
               <span className="health-breakdown-name">{t('3. Cash Flow Stability (Max 30 pts)')}</span>
@@ -167,13 +156,12 @@ function FinancialHealth({ transactions: propTransactions }) {
               />
             </div>
             <span className="health-breakdown-note">
-              Positive cash buffer of {formatCurrency(summary.totalBalance, true)}
+              Net cash buffer of {formatCurrency(summary.totalBalance, true)}
             </span>
           </div>
         </div>
       </div>
 
-      {/* SECTION 2: How to Improve Your Score to 90+ (Full-Width Row of 3 Tip Cards) */}
       <div className="health-tips-card">
         <div className="health-section-header">
           <h3 className="health-section-title">
@@ -185,7 +173,6 @@ function FinancialHealth({ transactions: propTransactions }) {
         </div>
 
         <div className="health-tips-grid">
-          {/* Card 1 */}
           <div className="health-tip-card">
             <span className="health-tip-badge">+8 pts</span>
             <h4 className="health-tip-title">{t('Track Daily Expenses Consistently')}</h4>
@@ -194,7 +181,6 @@ function FinancialHealth({ transactions: propTransactions }) {
             </p>
           </div>
 
-          {/* Card 2 */}
           <div className="health-tip-card">
             <span className="health-tip-badge">+10 pts</span>
             <h4 className="health-tip-title">{t('Cut Unused Subscriptions')}</h4>
@@ -203,7 +189,6 @@ function FinancialHealth({ transactions: propTransactions }) {
             </p>
           </div>
 
-          {/* Card 3 */}
           <div className="health-tip-card">
             <span className="health-tip-badge">+5 pts</span>
             <h4 className="health-tip-title">{t('Maintain 20%+ Savings Rate')}</h4>
