@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useAppSelector } from '../../store/hooks';
 import { selectTransactions } from '../../store/slices/transactionSlice';
 import { selectBudgetUsage } from '../../store/slices/dashboardSlice';
@@ -12,22 +12,16 @@ function BudgetPrediction({ transactions: propTransactions }) {
   const language = useAppSelector(selectLanguage);
   const t = (text) => translate(text, language);
   const transactions = propTransactions || ctxTransactions || [];
-  const [prediction, setPrediction] = useState(0);
 
-  // Calculates total expense sum so top prediction equals the sum of all category expenses below
-  function calculatePrediction(items) {
+  // Derive total spending prediction directly from Redux transactions
+  const prediction = useMemo(() => {
     let totalSpent = 0;
-    for (let i = 0; i < items.length; i += 1) {
-      if (items[i].amount < 0) {
-        totalSpent += Math.abs(items[i].amount);
+    for (let i = 0; i < transactions.length; i += 1) {
+      if (transactions[i].amount < 0) {
+        totalSpent += Math.abs(transactions[i].amount);
       }
     }
     return Math.round(totalSpent);
-  }
-
-  useEffect(() => {
-    const result = calculatePrediction(transactions);
-    setPrediction(result);
   }, [transactions]);
 
   // Aggregate spending by category
