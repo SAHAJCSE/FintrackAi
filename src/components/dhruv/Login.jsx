@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { authenticateUser, setIsRegistering } from '../../store/slices/authSlice';
+import { loginUserAsync, setIsRegistering, selectAuthStatus } from '../../store/slices/authSlice';
 import { clearTransactions } from '../../store/slices/transactionSlice';
 import { resetDashboardData } from '../../store/slices/dashboardSlice';
 import { selectTheme, selectLanguage, toggleTheme, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
@@ -29,6 +29,8 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
   const navigate = useNavigate();
   const theme = useAppSelector(selectTheme);
   const language = useAppSelector(selectLanguage);
+  const authStatus = useAppSelector(selectAuthStatus);
+  const loading = authStatus === 'loading';
   const t = (text) => translate(text, language);
   const navigateTo = (page, path) => {
     dispatch(setIsSidebarOpenMobile(false));
@@ -42,27 +44,25 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
   const isDark = theme === 'dark';
 
   // Shared login runner for both normal sign in and quick demo sign in
-  const runLogin = (email, password, delay = 250) => {
+  const runLogin = async (email, password, delay = 250) => {
     setError('');
-    setLoading(true);
-    setTimeout(() => {
-      const result = dispatch(authenticateUser({ email, password }));
-      setLoading(false);
-      if (!result.success) return setError(t(result.error));
+    try {
+      const result = await dispatch(loginUserAsync({ email, password, delay })).unwrap();
       if (!result.isDemoLogin) {
         dispatch(clearTransactions());
         dispatch(resetDashboardData());
       }
       navigateTo('dashboard', '/dashboard');
       if (onLogin) onLogin(result.user);
-    }, delay);
+    } catch (errMsg) {
+      setError(t(typeof errMsg === 'string' ? errMsg : 'Authentication failed.'));
+    }
   };
 
   const handleSubmit = (e) => {

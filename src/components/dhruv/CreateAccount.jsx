@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { registerUser, setIsRegistering } from '../../store/slices/authSlice';
+import { signupUserAsync, setIsRegistering, selectAuthStatus } from '../../store/slices/authSlice';
 import { clearTransactions } from '../../store/slices/transactionSlice';
 import { resetDashboardData } from '../../store/slices/dashboardSlice';
 import { selectTheme, selectLanguage, toggleTheme, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
@@ -22,6 +22,8 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   const navigate = useNavigate();
   const theme = useAppSelector(selectTheme);
   const language = useAppSelector(selectLanguage);
+  const authStatus = useAppSelector(selectAuthStatus);
+  const loading = authStatus === 'loading';
   const t = (text) => translate(text, language);
   const navigateTo = (page, path) => {
     dispatch(setIsSidebarOpenMobile(false));
@@ -36,13 +38,12 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   // Keep all input fields in one simple state object
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
   const isDark = theme === 'dark';
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -57,16 +58,15 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
     }
     if (password.length < 6) return setError(t('Password must be at least 6 characters.'));
 
-    setLoading(true);
-    setTimeout(() => {
-      const result = dispatch(registerUser({ name, email, password }));
-      setLoading(false);
-      if (!result.success) return setError(t(result.error));
+    try {
+      const result = await dispatch(signupUserAsync({ name, email, password, delay: 300 })).unwrap();
       dispatch(clearTransactions());
       dispatch(resetDashboardData());
       navigateTo('dashboard', '/dashboard');
       if (onLogin) onLogin(result.user);
-    }, 300);
+    } catch (errMsg) {
+      setError(t(typeof errMsg === 'string' ? errMsg : 'Registration failed.'));
+    }
   };
 
   return (

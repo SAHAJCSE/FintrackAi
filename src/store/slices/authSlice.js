@@ -1,4 +1,4 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { readStorage, writeStorage } from '../storage.js';
 
 export const STORAGE_KEY_USERS = 'fintrack_users';
@@ -135,6 +135,31 @@ const authSlice = createSlice({
       writeStorage(STORAGE_KEY_CURRENT_USER, null);
     },
   },
+  extraReducers: (builder) => {
+    builder
+      .addCase(loginUserAsync.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(loginUserAsync.fulfilled, (state) => {
+        state.status = 'succeeded';
+      })
+      .addCase(loginUserAsync.rejected, (state, action) => {
+        state.status = 'failed';
+        state.error = action.payload || action.error?.message || 'Authentication failed.';
+      })
+      .addCase(signupUserAsync.pending, (state) => {
+        state.status = 'loading';
+        state.error = null;
+      })
+      .addCase(signupUserAsync.fulfilled, (state) => {
+        state.status = 'succeeded';
+      })
+      .addCase(signupUserAsync.rejected, (state, action) => {
+        state.status = 'failed';
+        state.error = action.payload || action.error?.message || 'Registration failed.';
+      });
+  },
 });
 
 export const {
@@ -250,6 +275,40 @@ export const registerUser = (payload) => (dispatch, getState) => {
   dispatch(signupSuccess({ newUser, updatedUsers }));
   return { success: true, user: toSessionUser(newUser) };
 };
+
+export const loginUserAsync = createAsyncThunk(
+  'auth/loginUserAsync',
+  async ({ email, password, delay = 250 } = {}, { dispatch, rejectWithValue }) => {
+    if (delay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    const result = dispatch(authenticateUser({ email, password }));
+    if (!result.success) {
+      return rejectWithValue(result.error);
+    }
+    return result;
+  },
+  {
+    condition: (_, { getState }) => getState()?.auth?.status !== 'loading',
+  }
+);
+
+export const signupUserAsync = createAsyncThunk(
+  'auth/signupUserAsync',
+  async ({ name, email, password, delay = 300 } = {}, { dispatch, rejectWithValue }) => {
+    if (delay > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    const result = dispatch(registerUser({ name, email, password }));
+    if (!result.success) {
+      return rejectWithValue(result.error);
+    }
+    return result;
+  },
+  {
+    condition: (_, { getState }) => getState()?.auth?.status !== 'loading',
+  }
+);
 
 // Selectors
 export const selectAuth = (state) => state.auth;

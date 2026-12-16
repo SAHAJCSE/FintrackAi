@@ -1,5 +1,5 @@
 // Calls our /api/stocks endpoint and returns live top stock suggestions.
-const STOCK_API_URL = import.meta.env.VITE_STOCK_API_URL || '/api/stocks';
+const STOCK_API_URL = import.meta.env?.VITE_STOCK_API_URL || '/api/stocks';
 
 export async function fetchLiveStockSuggestions(market = 'IN', { signal } = {}) {
   const res = await fetch(`${STOCK_API_URL}?market=${encodeURIComponent(market)}`, { signal });
