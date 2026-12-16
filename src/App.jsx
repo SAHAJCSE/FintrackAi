@@ -11,7 +11,6 @@ import AddExpense from './components/dhruv/AddExpense';
 import AiCoach from './components/sahaj/AiCoach';
 import FinancialHealth from './components/keshav/FinancialHealth';
 import BudgetPrediction from './components/keshav/BudgetPrediction';
-import ThemeToggle from './components/keshav/ThemeToggle';
 import ReceiptScanner from './components/comingSoon/ReceiptScanner';
 import NoSpendHeatmap from './components/keshav/NoSpendHeatmap';
 import VoiceFinancePage from './components/comingSoon/VoiceFinancePage';
@@ -40,7 +39,7 @@ function PublicOnlyRoute({ children }) {
   return children;
 }
 
-function PageShell({ pageClass, mainClass, showBar = true, showTheme = false, children }) {
+function PageShell({ pageClass, mainClass, showBar = true, children }) {
   const {
     toggleSidebar, navigateTo,
     isSidebarOpenMobile, setIsSidebarOpenMobile,
@@ -58,7 +57,6 @@ function PageShell({ pageClass, mainClass, showBar = true, showTheme = false, ch
             <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar} title="Toggle Sidebar Menu">
               ☰
             </button>
-            {showTheme && <ThemeToggle />}
             <button type="button" className="btn-primary" onClick={() => navigateTo('dashboard', '/dashboard')}>
               ← Back to Dashboard
             </button>
@@ -147,8 +145,8 @@ function App() {
         <Route path="/money-river" element={protectedPage('money-river-page-wrapper', 'money-river-main', <MoneyRiver transactions={transactions} />)} />
         <Route path="/jars" element={protectedPage('jars-page-wrapper', 'jars-main', <Jars />)} />
         <Route path="/split" element={protectedPage('split-page-wrapper', 'split-main', <Split />)} />
-        <Route path="/subscriptions" element={protectedPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />, { showTheme: true })} />
-        <Route path="/transactions" element={protectedPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />, { showTheme: true })} />
+        <Route path="/subscriptions" element={protectedPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />)} />
+        <Route path="/transactions" element={protectedPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={() => navigateTo('dashboard', '/dashboard')} onToggleSidebar={toggleSidebar} />)} />
         <Route
           path="/instant-add"
           element={protectedPage(
@@ -166,8 +164,7 @@ function App() {
               <div className="instant-recent-section">
                 <LatestTransactions transactions={transactions} onDeleteTransaction={deleteTransaction} onEditTransaction={updateTransaction} onAddTransaction={openAddExpense} />
               </div>
-            </div>,
-            { showTheme: true }
+            </div>
           )}
         />
 
