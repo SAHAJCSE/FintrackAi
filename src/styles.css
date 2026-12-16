@@ -586,6 +586,8 @@ body {
 .health-page {
   display: flex;
   min-height: 100vh;
+  padding: 24px;
+  gap: 24px;
 }
 
 .health-main {
@@ -593,7 +595,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px;
   overflow-y: auto;
 }
 
@@ -942,6 +943,8 @@ body {
 .budget-page {
   display: flex;
   min-height: 100vh;
+  padding: 24px;
+  gap: 24px;
 }
 
 .budget-main {
@@ -949,7 +952,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px;
   overflow-y: auto;
 }
 
@@ -1013,6 +1015,8 @@ body {
 .ai-coach-page {
   display: flex;
   min-height: 100vh;
+  padding: 24px;
+  gap: 24px;
 }
 
 .ai-coach-main {
@@ -1020,7 +1024,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 24px;
   overflow-y: auto;
 }
 
@@ -1142,11 +1145,15 @@ body {
 .receipt-scanner-page {
   display: flex;
   min-height: 100vh;
+  padding: 24px;
+  gap: 24px;
 }
 
 .voice-finance-page {
   display: flex;
   min-height: 100vh;
+  padding: 24px;
+  gap: 24px;
 }
 
 .voice-finance-main {
@@ -1155,7 +1162,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px;
 }
 
 .voice-finance-content {
@@ -1222,7 +1228,6 @@ body.theme-light .voice-finance-card {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px;
   overflow-y: auto;
 }
 
