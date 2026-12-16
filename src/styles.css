@@ -80,6 +80,19 @@ body {
 @media (min-width: 768px) {
   .sidebar {
     display: flex;
+    overflow: hidden;
+    transition:
+      width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      padding-left 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      padding-right 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      margin-right 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.22s ease,
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.28s;
+  }
+
+  .sidebar > * {
+    min-width: 196px;
   }
 }
 
@@ -2060,30 +2073,55 @@ body.theme-light .sidebar-toggle-btn {
   border-color: var(--color-primary);
 }
 
-/* Hidden state for desktop & mobile sidebar collapse */
-.sidebar-hidden {
-  display: none !important;
+/* Smooth collapse state for desktop sidebar */
+@media (min-width: 768px) {
+  .sidebar.sidebar-hidden,
+  body.theme-light .sidebar.sidebar-hidden {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-right: -24px;
+    border-width: 0;
+    opacity: 0;
+    transform: translateX(-16px);
+    pointer-events: none;
+    visibility: hidden;
+  }
 }
 
 /* Mobile Sidebar Drawer Overlay */
 @media (max-width: 767px) {
   .sidebar {
-    display: none;
-  }
-
-  .sidebar.mobile-open {
-    display: flex !important;
+    display: flex;
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    height: 100vh;
+    height: 100dvh;
+    width: min(82vw, 290px);
     z-index: 1200;
-    width: 250px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     align-items: stretch;
-    padding: 20px 12px;
-    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.6);
-    animation: slideRight 0.25s ease-out;
+    padding: 18px 14px calc(28px + env(safe-area-inset-bottom));
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0);
+    transform: translateX(-105%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.22s ease,
+      box-shadow 0.28s ease,
+      visibility 0.28s;
+  }
+
+  .sidebar.mobile-open {
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -4575,17 +4613,10 @@ body.theme-light .sidebar-mobile-close {
   /* Ensure mobile drawer works regardless of desktop collapse state */
   .sidebar.mobile-open,
   .sidebar.mobile-open.sidebar-hidden {
-    display: flex !important;
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    height: 100dvh;
-    width: min(82vw, 290px);
-    z-index: 1200;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 18px 14px calc(28px + env(safe-area-inset-bottom));
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
     box-shadow: 12px 0 40px rgba(0, 0, 0, 0.55);
   }
 
