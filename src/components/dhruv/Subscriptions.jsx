@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  selectSubscriptions,
+  selectIsDemoSubscriptions,
+  addSubscription,
+  updateSubscription,
+  removeSubscription,
+  toggleSubscriptionPause,
+} from '../../store/slices/dashboardSlice';
+import { showToast as showToastAction } from '../../store/slices/uiSlice';
 import { formatCurrency } from '../../utils/finance';
 import { validateAmount, validateRequiredText } from '../../utils/validation';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
@@ -18,15 +27,10 @@ const EMPTY_FORM = {
 };
 
 function Subscriptions() {
-  const {
-    subscriptions = [],
-    isDemoSubscriptions,
-    addSubscription,
-    updateSubscription,
-    removeSubscription,
-    toggleSubscriptionPause,
-    showToast,
-  } = useFinance();
+  const dispatch = useAppDispatch();
+  const subscriptions = useAppSelector(selectSubscriptions);
+  const isDemoSubscriptions = useAppSelector(selectIsDemoSubscriptions);
+  const showToast = (msg, type) => dispatch(showToastAction(msg, type));
 
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
@@ -93,10 +97,10 @@ function Subscriptions() {
     };
 
     if (editingId) {
-      updateSubscription(editingId, data);
+      dispatch(updateSubscription({ id: editingId, updatedFields: data }));
       showToast(`Updated ${data.name}`, 'success');
     } else {
-      addSubscription(data);
+      dispatch(addSubscription(data));
       showToast(`Added ${data.name}`, 'success');
     }
     setModalOpen(false);
@@ -104,12 +108,12 @@ function Subscriptions() {
 
   const handleDelete = (sub) => {
     if (!window.confirm(`Delete ${sub.name}?`)) return;
-    removeSubscription(sub.id || sub.name);
+    dispatch(removeSubscription(sub.id || sub.name));
     showToast(`Deleted ${sub.name}`);
   };
 
   const handlePause = (sub) => {
-    toggleSubscriptionPause(sub.id);
+    dispatch(toggleSubscriptionPause(sub.id));
     showToast(`${sub.name} ${sub.status === 'paused' ? 'resumed' : 'paused'}`);
   };
 

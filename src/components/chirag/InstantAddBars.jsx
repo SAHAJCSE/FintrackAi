@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch } from '../../store/hooks';
+import { addTransaction } from '../../store/slices/transactionSlice';
+import { showToast as showToastAction } from '../../store/slices/uiSlice';
 
 /**
  * Intelligent Natural Language Parser for FinTrack AI
@@ -195,9 +197,9 @@ export function parseNaturalLanguageTransaction(text = '') {
 }
 
 export default function InstantAddBar({ onAddTransaction }) {
-  const finance = useFinance ? useFinance() : null;
-  const dispatchAdd = onAddTransaction || finance?.addTransaction;
-  const showToast = finance?.showToast;
+  const dispatch = useAppDispatch();
+  const dispatchAdd = onAddTransaction || ((tx) => dispatch(addTransaction(tx)));
+  const showToast = (msg, type) => dispatch(showToastAction(msg, type));
 
   const [inputText, setInputText] = useState('');
   const [isFormatting, setIsFormatting] = useState(false);

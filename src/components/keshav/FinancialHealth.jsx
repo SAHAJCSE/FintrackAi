@@ -1,12 +1,15 @@
 import React from 'react';
 import { calculateFinancialSummary, formatCurrency } from '../../utils/finance';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppSelector } from '../../store/hooks';
+import { selectTransactions } from '../../store/slices/transactionSlice';
+import { selectLanguage } from '../../store/slices/uiSlice';
 import { translate } from '../../utils/i18n';
 
 function FinancialHealth({ transactions: propTransactions }) {
-  const finance = useFinance();
-  const t = (text) => translate(text, finance.language);
-  const transactions = propTransactions || finance.transactions || [];
+  const ctxTransactions = useAppSelector(selectTransactions);
+  const language = useAppSelector(selectLanguage);
+  const t = (text) => translate(text, language);
+  const transactions = propTransactions || ctxTransactions || [];
   const summary = calculateFinancialSummary(transactions);
 
   const hasTransactions = transactions.length > 0;

@@ -1,8 +1,10 @@
 import React from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectToasts, dismissToast } from '../../store/slices/uiSlice';
 
 function ToastContainer() {
-  const { toasts = [], dismissToast } = useFinance();
+  const dispatch = useAppDispatch();
+  const toasts = useAppSelector(selectToasts);
 
   if (!toasts.length) return null;
 
@@ -22,7 +24,7 @@ function ToastContainer() {
             <button
               type="button"
               className="ft-toast-close"
-              onClick={() => dismissToast(toast.id)}
+              onClick={() => dispatch(dismissToast(toast.id))}
               aria-label="Dismiss notification"
             >
               ×

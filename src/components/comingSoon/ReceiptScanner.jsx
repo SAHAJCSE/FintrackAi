@@ -1,12 +1,19 @@
 import React, { useState, useRef } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch } from '../../store/hooks';
+import { addTransaction } from '../../store/slices/transactionSlice';
+import { toggleSidebar, showToast, setIsSidebarOpenMobile } from '../../store/slices/uiSlice';
 import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
 
 function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
-  const finance = useFinance();
-  const handleAddExpenseAction = onAddExpense || finance.addTransaction;
-  const handleBackToDashboard = onBackToDashboard || (() => finance.navigateTo('dashboard', '/dashboard'));
-  const handleToggleSidebar = onToggleSidebar || finance.toggleSidebar;
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const handleAddExpenseAction = onAddExpense || ((tx) => dispatch(addTransaction(tx)));
+  const handleBackToDashboard = onBackToDashboard || (() => {
+    dispatch(setIsSidebarOpenMobile(false));
+    navigate('/dashboard');
+  });
+  const handleToggleSidebar = onToggleSidebar || (() => dispatch(toggleSidebar()));
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -164,20 +171,20 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
     e.preventDefault();
     const merchantCheck = validateRequiredText(extractedData.merchant, 'Merchant');
     if (!merchantCheck.valid) {
-      finance.showToast(merchantCheck.error, 'error');
+      dispatch(showToast(merchantCheck.error, 'error'));
       return;
     }
 
     const cleanedAmount = String(extractedData.amount || '').replace(/[₹,\s]/g, '');
     const amountCheck = validateAmount(cleanedAmount, 'Amount');
     if (!amountCheck.valid) {
-      finance.showToast(amountCheck.error, 'error');
+      dispatch(showToast(amountCheck.error, 'error'));
       return;
     }
 
     const dateCheck = validateDate(extractedData.date, { allowFuture: false, required: true, label: 'Receipt date' });
     if (!dateCheck.valid) {
-      finance.showToast(dateCheck.error, 'error');
+      dispatch(showToast(dateCheck.error, 'error'));
       return;
     }
 
@@ -203,7 +210,7 @@ function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
     };
 
     setRecentScans((prevScans) => [newScanEntry, ...prevScans]);
-    finance.showToast(`Expense for ${merchantCheck.value} saved successfully!`, 'success');
+    dispatch(showToast(`Expense for ${merchantCheck.value} saved successfully!`, 'success'));
 
     // Automatically close the extracted details box & reset upload view
     setSelectedFile(null);

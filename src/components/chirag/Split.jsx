@@ -1,17 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { addTransaction as addTransactionAction } from '../../store/slices/transactionSlice';
+import {
+  selectSplitGroups,
+  selectIsDemoSplit,
+  setSplitGroups as setSplitGroupsAction,
+} from '../../store/slices/dashboardSlice';
+import { showToast as showToastAction } from '../../store/slices/uiSlice';
 import { formatCurrency } from '../../utils/finance';
 import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
 import '../../proFeatures.css';
-
-function readLocalGroups() {
-  try {
-    const value = localStorage.getItem('fintrack-pro-split');
-    return value ? JSON.parse(value) : [];
-  } catch {
-    return [];
-  }
-}
 
 function settleGroup(group) {
   const balances = Object.fromEntries(group.members.map((name) => [name, 0]));
@@ -67,17 +65,16 @@ function settleGroup(group) {
 const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2, 7)}`;
 
 export default function Split() {
-  const finance = useFinance();
-  const contextGroups = finance?.splitGroups;
-  const setContextGroups = finance?.setSplitGroups;
-  const addTransaction = finance?.addTransaction;
-  const showToast = finance?.showToast;
-  const isDemoSplit = finance?.isDemoSplit;
+  const dispatch = useAppDispatch();
+  const groups = useAppSelector(selectSplitGroups);
+  const isDemoSplit = useAppSelector(selectIsDemoSplit);
+  const setGroups = (updater) => {
+    const next = typeof updater === 'function' ? updater(groups) : updater;
+    dispatch(setSplitGroupsAction(next));
+  };
+  const addTransaction = (tx) => dispatch(addTransactionAction(tx));
+  const showToast = (msg, type) => dispatch(showToastAction(msg, type));
   const todayStr = getTodayDateString();
-
-  const [localGroups, setLocalGroups] = useState(readLocalGroups);
-  const groups = contextGroups || localGroups;
-  const setGroups = setContextGroups || setLocalGroups;
 
   const [activeId, setActiveId] = useState(() => groups[0]?.id || null);
   const [showGroupForm, setShowGroupForm] = useState(false);
@@ -90,14 +87,6 @@ export default function Split() {
   const [paidBy, setPaidBy] = useState('You');
   const [splitAmong, setSplitAmong] = useState([]);
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('fintrack-pro-split', JSON.stringify(groups));
-    } catch {
-      // ignore
-    }
-  }, [groups]);
 
   const group = groups.find((g) => g.id === activeId) || groups[0];
   const result = useMemo(() => (group ? settleGroup(group) : null), [group]);

@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import {
+  selectJars,
+  selectIsDemoJars,
+  updateJarWithTransaction,
+  depositToJarWithTransaction,
+  addJar as addJarAction,
+  deleteJar as deleteJarAction,
+} from '../../store/slices/dashboardSlice';
+import { showToast as showToastAction } from '../../store/slices/uiSlice';
 import { formatCurrency } from '../../utils/finance';
 import { validateAmount, validateRequiredText } from '../../utils/validation';
 import '../../proFeatures.css';
@@ -118,14 +127,14 @@ function JarCard({ jar, onChange, onDelete, onDeposit, showToast }) {
 }
 
 export default function Jars() {
-  const finance = useFinance();
-  const jars = finance?.jars || [];
-  const isDemoJars = finance?.isDemoJars;
-  const showToast = finance?.showToast;
-  const updateJar = finance?.updateJar;
-  const depositToJar = finance?.depositToJar;
-  const addJar = finance?.addJar;
-  const deleteJar = finance?.deleteJar;
+  const dispatch = useAppDispatch();
+  const jars = useAppSelector(selectJars);
+  const isDemoJars = useAppSelector(selectIsDemoJars);
+  const showToast = (msg, type) => dispatch(showToastAction(msg, type));
+  const updateJar = (id, newSaved, options) => dispatch(updateJarWithTransaction(id, newSaved, options));
+  const depositToJar = (id, amt) => dispatch(depositToJarWithTransaction(id, amt));
+  const addJar = (jar) => dispatch(addJarAction(jar));
+  const deleteJar = (id) => dispatch(deleteJarAction(id));
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');

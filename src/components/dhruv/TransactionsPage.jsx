@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectTransactions } from '../../store/slices/transactionSlice';
+import { openAddExpense } from '../../store/slices/uiSlice';
 
 const BADGE_STYLE = {
   background: 'var(--bg-secondary, #161a22)',
@@ -8,7 +10,8 @@ const BADGE_STYLE = {
 };
 
 function TransactionsPage() {
-  const { transactions = [], openAddExpense } = useFinance();
+  const dispatch = useAppDispatch();
+  const transactions = useAppSelector(selectTransactions);
   const [search, setSearch] = useState('');
   const [date, setDate] = useState('');
 
@@ -33,7 +36,7 @@ function TransactionsPage() {
           <h1 className="tx-page-title">Transactions</h1>
           <p className="tx-page-subtitle">All your recorded income and expenses in one place.</p>
         </div>
-        <button type="button" className="tx-btn-primary" onClick={() => openAddExpense('Food')}>
+        <button type="button" className="tx-btn-primary" onClick={() => dispatch(openAddExpense('Food'))}>
           + Add Transaction
         </button>
       </div>
@@ -81,7 +84,7 @@ function TransactionsPage() {
               : 'Try changing your search text or selected date.'}
           </p>
           {list.length === 0 ? (
-            <button type="button" className="tx-btn-primary" onClick={() => openAddExpense('Food')}>
+            <button type="button" className="tx-btn-primary" onClick={() => dispatch(openAddExpense('Food'))}>
               + Add Transaction
             </button>
           ) : (

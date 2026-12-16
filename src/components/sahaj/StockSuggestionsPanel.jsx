@@ -1,39 +1,53 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import Panel from '../chirag/Panel';
-import { fetchLiveStockSuggestions } from '../../utils/stockMarketApi';
-import { useFinance } from '../../context/FinanceContext';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { selectFinancialSummary } from '../../store/slices/transactionSlice';
+import { selectLanguage } from '../../store/slices/uiSlice';
+import {
+  fetchStockSuggestions,
+  setActiveMarket,
+  selectActiveMarket,
+  selectStockMarketEntry,
+} from '../../store/slices/stocksSlice';
 import { translate } from '../../utils/i18n';
 
 export default function StockSuggestionsPanel() {
-  const { language, financialSummary } = useFinance();
-  const [market, setMarket] = useState('IN');
-  const [stocks, setStocks] = useState([]);
-  const [updatedAt, setUpdatedAt] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const dispatch = useAppDispatch();
+  const language = useAppSelector(selectLanguage);
+  const financialSummary = useAppSelector(selectFinancialSummary);
+  const market = useAppSelector(selectActiveMarket);
+  const { items: stocks, updatedAt, status, error } = useAppSelector((state) =>
+    selectStockMarketEntry(state, market)
+  );
+  const loading = status === 'loading';
 
-  async function load(m) {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await fetchLiveStockSuggestions(m);
-      setStocks(data.suggestions);
-      setUpdatedAt(new Date(data.fetchedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    dispatch(fetchStockSuggestions({ market }));
+  }, [dispatch, market]);
 
-  useEffect(() => { load(market); }, [market]);
+  const handleRefresh = () => {
+    if (!loading) dispatch(fetchStockSuggestions({ market, force: true }));
+  };
 
   return (
-    <Panel title={translate('Top stock suggestions', language)} badge="Live API" badgeTone="live" action={loading ? 'Refreshing…' : 'Refresh'} onAction={() => !loading && load(market)}>
+    <Panel
+      title={translate('Top stock suggestions', language)}
+      badge="Live API"
+      badgeTone="live"
+      action={loading ? 'Refreshing…' : 'Refresh'}
+      onAction={handleRefresh}
+    >
       <div className="stock-panel-controls">
         <div className="stock-market-tabs">
           {[['IN', 'India (NSE)'], ['US', 'Global (US)']].map(([key, label]) => (
-            <button key={key} type="button" className={`stock-market-tab ${market === key ? 'active' : ''}`} onClick={() => setMarket(key)}>{label}</button>
+            <button
+              key={key}
+              type="button"
+              className={`stock-market-tab ${market === key ? 'active' : ''}`}
+              onClick={() => dispatch(setActiveMarket(key))}
+            >
+              {label}
+            </button>
           ))}
         </div>
         {updatedAt && !loading && !error && <span className="stock-updated-at">Updated {updatedAt}</span>}
@@ -44,7 +58,7 @@ export default function StockSuggestionsPanel() {
       {!loading && error && (
         <div className="stock-state-box stock-state-error">
           <p>{error}</p>
-          <button type="button" className="btn-secondary stock-retry-btn" onClick={() => load(market)}>Retry</button>
+          <button type="button" className="btn-secondary stock-retry-btn" onClick={handleRefresh}>Retry</button>
         </div>
       )}
 
