@@ -338,10 +338,10 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
 
         <div className="ns-legend-row">
           <span className="ns-legend-note">{t('Selected:')} <strong>{formatReadableDate(selectedDate, dateLocale)}</strong></span>
-          <div className="ns-legend-items">
+          <div className="ns-legend-items" role="list" aria-label={t('Spending intensity legend')}>
             {LEGEND_ITEMS.map(({ cls, text }) => (
-              <div key={cls} className="ns-legend-item">
-                <span className={`ns-legend-color ${cls}`} />
+              <div key={cls} className="ns-legend-item" role="listitem">
+                <span className={`ns-legend-color ${cls}`} aria-hidden="true" />
                 <span>{t(text)}</span>
               </div>
             ))}
@@ -400,7 +400,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
           </div>
         </div>
 
-        <div className="ns-card ns-inspector" id="ns-inspector">
+        <div className="ns-card ns-inspector" id="ns-inspector" aria-live="polite">
           <div className="ns-inspector-header">
             <span className="ns-card-subtitle">{t('Selected date')}</span>
             <h3 className="ns-inspector-date">{formatReadableDate(selectedDate, dateLocale)}</h3>
