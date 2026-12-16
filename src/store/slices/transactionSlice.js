@@ -56,6 +56,84 @@ const transactionSlice = createSlice({
       state.status = 'failed';
       state.error = action.payload || 'Transaction error occurred.';
     },
+    addTransaction(state, action) {
+      const newTx = action.payload;
+      if (!newTx || typeof newTx !== 'object') {
+        state.status = 'failed';
+        state.error = 'Invalid transaction payload.';
+        return;
+      }
+
+      const rawAmount = Number(newTx.amount);
+      if (!Number.isFinite(rawAmount)) {
+        state.status = 'failed';
+        state.error = 'Transaction amount must be a valid number.';
+        return;
+      }
+
+      const formattedTx = {
+        ...newTx,
+        id: newTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
+        merchant: newTx.merchant ? String(newTx.merchant).trim() || 'Expense' : 'Expense',
+        amount: rawAmount,
+        category: newTx.category ? String(newTx.category).trim() || 'Food' : 'Food',
+        date: newTx.date || new Date().toISOString().split('T')[0],
+      };
+
+      state.items = [formattedTx, ...state.items];
+      state.status = 'succeeded';
+      state.error = null;
+      persistTransactions(state.items);
+    },
+    updateTransaction(state, action) {
+      const { id, updatedData } = action.payload || {};
+      if (id === undefined || id === null || !updatedData || typeof updatedData !== 'object') {
+        state.status = 'failed';
+        state.error = 'Missing transaction ID or update payload.';
+        return;
+      }
+
+      const idx = state.items.findIndex((tx) => tx.id === id);
+      if (idx === -1) {
+        state.status = 'failed';
+        state.error = 'Transaction not found.';
+        return;
+      }
+
+      const current = state.items[idx];
+      const next = {
+        ...current,
+        ...updatedData,
+        id: current.id,
+      };
+      if (updatedData.amount !== undefined) {
+        const parsedAmt = Number(updatedData.amount);
+        if (!Number.isFinite(parsedAmt)) {
+          state.status = 'failed';
+          state.error = 'Updated amount must be a valid number.';
+          return;
+        }
+        next.amount = parsedAmt;
+      }
+
+      state.items[idx] = next;
+      state.status = 'succeeded';
+      state.error = null;
+      persistTransactions(state.items);
+    },
+    deleteTransaction(state, action) {
+      const id = action.payload;
+      if (id === undefined || id === null) {
+        state.status = 'failed';
+        state.error = 'Transaction ID is required for deletion.';
+        return;
+      }
+
+      state.items = state.items.filter((tx) => tx.id !== id);
+      state.status = 'succeeded';
+      state.error = null;
+      persistTransactions(state.items);
+    },
   },
 });
 
@@ -63,6 +141,9 @@ export const {
   setTransactions,
   clearTransactions,
   setTransactionError,
+  addTransaction,
+  updateTransaction,
+  deleteTransaction,
 } = transactionSlice.actions;
 
 // Selectors

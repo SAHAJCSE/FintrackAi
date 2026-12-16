@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '../utils/finance';
+import { formatCurrency } from '../utils/finance';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
   defaultUsers as authDefaultUsers,
@@ -17,9 +17,20 @@ import {
   selectIsLoggedIn,
   selectIsRegistering,
 } from '../store/slices/authSlice';
+import {
+  STORAGE_KEY_TRANSACTIONS as TX_STORAGE_KEY_TRANSACTIONS,
+  initialTransactions as txInitialTransactions,
+  setTransactions as setTransactionsAction,
+  addTransaction as addTransactionAction,
+  updateTransaction as updateTransactionAction,
+  deleteTransaction as deleteTransactionAction,
+  selectTransactions,
+  selectFinancialSummary,
+  selectCategoryTotals,
+} from '../store/slices/transactionSlice';
 
 // LocalStorage Keys
-export const STORAGE_KEY_TRANSACTIONS = 'fintrack_transactions';
+export const STORAGE_KEY_TRANSACTIONS = TX_STORAGE_KEY_TRANSACTIONS;
 export const STORAGE_KEY_THEME = 'fintrack_theme';
 export const STORAGE_KEY_BUDGETS = 'fintrack_budgets';
 export const STORAGE_KEY_USERS = AUTH_STORAGE_KEY_USERS;
@@ -224,27 +235,8 @@ export const initialCategoryBudgets = {
   Others: 3000,
 };
 
-// Initial Transactions Dataset
-export const initialTransactions = [
-  { id: 1, merchant: 'Swiggy', amount: -850, category: 'Food', date: '2026-09-10' },
-  { id: 2, merchant: 'Salary', amount: 45000, category: 'Income', date: '2026-09-01' },
-  { id: 3, merchant: 'Flipkart', amount: -1299, category: 'Shopping', date: '2026-08-28' },
-  { id: 4, merchant: 'Hotstar', amount: -499, category: 'Entertainment', date: '2026-08-25' },
-  { id: 5, merchant: 'Ola Cabs', amount: -350, category: 'Transport', date: '2026-08-22' },
-  { id: 6, merchant: 'Freelance Work', amount: 12000, category: 'Income', date: '2026-08-18' },
-  { id: 7, merchant: 'Zomato', amount: -620, category: 'Food', date: '2026-09-15' },
-  { id: 8, merchant: 'Netflix', amount: -649, category: 'Entertainment', date: '2026-09-14' },
-  { id: 9, merchant: 'Electricity (BSES)', amount: -1850, category: 'Bills', date: '2026-09-09' },
-  { id: 10, merchant: 'Airtel Broadband', amount: -999, category: 'Bills', date: '2026-09-17' },
-  { id: 11, merchant: 'Spotify', amount: -199, category: 'Entertainment', date: '2026-09-12' },
-  { id: 12, merchant: 'BigBasket', amount: -1420, category: 'Groceries', date: '2026-09-11' },
-  { id: 13, merchant: 'House Rent', amount: -15000, category: 'Bills', date: '2026-09-03' },
-  { id: 14, merchant: 'Cult.fit Gym', amount: -1499, category: 'Health', date: '2026-09-02' },
-  { id: 15, merchant: 'Dunzo', amount: -380, category: 'Transport', date: '2026-09-09' },
-  { id: 16, merchant: 'Domino\'s', amount: -540, category: 'Food', date: '2026-09-08' },
-  { id: 17, merchant: 'Amazon Prime', amount: -149, category: 'Entertainment', date: '2026-09-01' },
-  { id: 18, merchant: 'Water Bill', amount: -320, category: 'Bills', date: '2026-09-05' },
-];
+// Initial Transactions Dataset (re-exported from transactionSlice)
+export const initialTransactions = txInitialTransactions;
 
 /**
  * Safely initialize theme preference from localStorage.
@@ -282,10 +274,9 @@ export const FinanceContext = createContext(null);
 export function FinanceProvider({ children }) {
   const dispatch = useAppDispatch();
 
-  // 1. Transactions State (Single Source of Truth — starts empty at ₹0 for new users)
-  const [transactions, setTransactions] = useState(() => (
-    readCleanListFromStorage(STORAGE_KEY_TRANSACTIONS, initialTransactions)
-  ));
+  // 1. Transactions State (Backed by Redux transactionSlice)
+  const transactions = useAppSelector(selectTransactions);
+  const setTransactions = useCallback((next) => dispatch(setTransactionsAction(next)), [dispatch]);
 
   useEffect(() => {
     try {
@@ -294,15 +285,6 @@ export function FinanceProvider({ children }) {
       // ignore
     }
   }, []);
-
-  // Synchronize transactions with localStorage (handles adds, updates, deletes, and empty arrays)
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_TRANSACTIONS, JSON.stringify(transactions));
-    } catch (error) {
-      console.error('Failed to save transactions to localStorage:', error);
-    }
-  }, [transactions]);
 
   // 2. Category Budgets State
   const [categoryBudgets, setCategoryBudgets] = useState(getInitialBudgets);
@@ -525,63 +507,21 @@ export function FinanceProvider({ children }) {
 
   // Route synchronisation is handled natively by react-router-dom
 
-  // 6. Centralized Transaction Actions (Immutable state updates)
+  // 6. Centralized Transaction Actions (Dispatched via Redux transactionSlice)
   const addTransaction = useCallback((newTx) => {
     if (!newTx) return;
-    setTransactions((prev) => {
-      const currentArr = Array.isArray(prev) ? prev : [];
-      const numericAmount = typeof newTx.amount === 'number'
-        ? newTx.amount
-        : Number(newTx.amount) || 0;
-
-      const formattedTx = {
-        id: newTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
-        merchant: newTx.merchant ? String(newTx.merchant).trim() : 'Expense',
-        amount: numericAmount,
-        category: newTx.category ? String(newTx.category).trim() : 'Food',
-        date: newTx.date || new Date().toISOString().split('T')[0],
-        ...newTx,
-      };
-
-      // Ensure clean normalized core fields
-      formattedTx.merchant = formattedTx.merchant || 'Expense';
-      formattedTx.amount = numericAmount;
-      formattedTx.category = formattedTx.category || 'Food';
-
-      return [formattedTx, ...currentArr];
-    });
-  }, []);
+    dispatch(addTransactionAction(newTx));
+  }, [dispatch]);
 
   const updateTransaction = useCallback((id, updatedData) => {
     if (id === undefined || id === null || !updatedData) return;
-    setTransactions((prev) => {
-      if (!Array.isArray(prev)) return [];
-      return prev.map((tx) => {
-        if (tx.id === id) {
-          const updated = {
-            ...tx,
-            ...updatedData,
-            id: tx.id, // ID must remain immutable
-          };
-          if (updatedData.amount !== undefined) {
-            updated.amount = typeof updatedData.amount === 'number'
-              ? updatedData.amount
-              : Number(updatedData.amount) || 0;
-          }
-          return updated;
-        }
-        return tx;
-      });
-    });
-  }, []);
+    dispatch(updateTransactionAction({ id, updatedData }));
+  }, [dispatch]);
 
   const deleteTransaction = useCallback((id) => {
     if (id === undefined || id === null) return;
-    setTransactions((prev) => {
-      if (!Array.isArray(prev)) return [];
-      return prev.filter((tx) => tx.id !== id);
-    });
-  }, []);
+    dispatch(deleteTransactionAction(id));
+  }, [dispatch]);
 
   const updateCategoryBudget = useCallback((category, amount) => {
     if (!category) return;
@@ -592,9 +532,9 @@ export function FinanceProvider({ children }) {
     }));
   }, []);
 
-  // 7. Single-source-of-truth Derived Financial Metrics (Memoized)
-  const financialSummary = useMemo(() => calculateFinancialSummary(transactions), [transactions]);
-  const categoryTotals = useMemo(() => getCategoryTotals(transactions), [transactions]);
+  // 7. Single-source-of-truth Derived Financial Metrics (Redux selectors)
+  const financialSummary = useAppSelector(selectFinancialSummary);
+  const categoryTotals = useAppSelector(selectCategoryTotals);
 
   // Derived Spending Categories (Calculated dynamically from transactions, no hardcoded fallbacks)
   const spendingCategories = useMemo(() => [
