@@ -453,7 +453,6 @@ export function FinanceProvider({ children }) {
     if (path === '/jars' || path === '/money-jars') return 'jars';
     if (path === '/split' || path === '/split-bill' || path === '/split-bills') return 'split';
     if (path === '/instant-add' || path === '/instant' || path === '/instant-bar') return 'instant-add';
-    if (path === '/shortcuts' || path === '/keyboard-shortcuts') return 'shortcuts';
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
     if (path === '/dashboard') return 'dashboard';
@@ -481,7 +480,6 @@ export function FinanceProvider({ children }) {
       split: '/split',
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
-      shortcuts: '/shortcuts',
       login: '/login',
       register: '/register',
     };
@@ -492,7 +490,6 @@ export function FinanceProvider({ children }) {
   const [isSidebarOpenMobile, setIsSidebarOpenMobile] = useState(false);
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [addExpenseDefaultCategory, setAddExpenseDefaultCategory] = useState('Food');
-  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
 
   // Global Toast Notifications (error, success, info)
   const [toasts, setToasts] = useState([]);
@@ -971,7 +968,6 @@ export function FinanceProvider({ children }) {
       split: '/split',
       subscriptions: '/subscriptions',
       'instant-add': '/instant-add',
-      shortcuts: '/shortcuts',
       login: '/login',
       register: '/register',
     };
@@ -999,14 +995,6 @@ export function FinanceProvider({ children }) {
 
   const closeAddExpense = useCallback(() => {
     setIsAddExpenseOpen(false);
-  }, []);
-
-  const openShortcutsModal = useCallback(() => {
-    setIsShortcutsModalOpen(true);
-  }, []);
-
-  const closeShortcutsModal = useCallback(() => {
-    setIsShortcutsModalOpen(false);
   }, []);
 
   const signup = useCallback((payload) => {
@@ -1277,10 +1265,6 @@ export function FinanceProvider({ children }) {
     setAddExpenseDefaultCategory,
     openAddExpense,
     closeAddExpense,
-    isShortcutsModalOpen,
-    setIsShortcutsModalOpen,
-    openShortcutsModal,
-    closeShortcutsModal,
   }), [
     transactions,
     addTransaction,
@@ -1335,9 +1319,6 @@ export function FinanceProvider({ children }) {
     addExpenseDefaultCategory,
     openAddExpense,
     closeAddExpense,
-    isShortcutsModalOpen,
-    openShortcutsModal,
-    closeShortcutsModal,
   ]);
 
   return (
