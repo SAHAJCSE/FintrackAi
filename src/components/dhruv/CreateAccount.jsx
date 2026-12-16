@@ -4,69 +4,52 @@ import '../../login.css';
 import LanguageSelector from '../sahaj/LanguageSelector';
 import { translate } from '../../utils/i18n';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BACK_BTN_STYLE = {
+  background: 'none', border: 'none', color: 'var(--text-muted)',
+  fontSize: '13px', cursor: 'pointer', display: 'flex',
+  alignItems: 'center', gap: '6px', marginBottom: '16px', padding: '4px 0',
+};
+
 function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   const finance = useFinance();
   const t = (text) => translate(text, finance.language);
-  const handleLogin = onLogin || finance.login;
-  const handleBackToLogin = onBackToLogin || (() => {
+  const goToLogin = onBackToLogin || (() => {
     finance.setIsRegistering(false);
     finance.navigateTo('login', '/login');
   });
-  const handleBackToHome = onBackToHome || (() => finance.navigateTo('home', '/'));
+  const goHome = onBackToHome || (() => finance.navigateTo('home', '/'));
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // Keep all input fields in one simple state object
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const validateEmail = (val) => {
-    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return re.test(String(val).toLowerCase().trim());
-  };
+  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+  const isDark = finance.theme === 'dark';
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setError('');
 
-    const cleanName = fullName.trim();
-    const cleanEmail = email.trim();
-    const cleanPassword = password.trim();
+    const name = form.name.trim();
+    const email = form.email.trim();
+    const password = form.password.trim();
 
-    if (!cleanName) {
-      setError(t('Please enter your full name.'));
-      return;
+    if (!name) return setError(t('Please enter your full name.'));
+    if (!email) return setError(t('Please enter your email address.'));
+    if (!EMAIL_RE.test(email.toLowerCase())) {
+      return setError(t('Please enter a valid email address (e.g. name@domain.com).'));
     }
-
-    if (!cleanEmail) {
-      setError(t('Please enter your email address.'));
-      return;
-    }
-
-    if (!validateEmail(cleanEmail)) {
-      setError(t('Please enter a valid email address (e.g. name@domain.com).'));
-      return;
-    }
-
-    if (!cleanPassword || cleanPassword.length < 6) {
-      setError(t('Password must be at least 6 characters.'));
-      return;
-    }
+    if (password.length < 6) return setError(t('Password must be at least 6 characters.'));
 
     setLoading(true);
     setTimeout(() => {
-      const result = finance.signup({
-        name: cleanName,
-        email: cleanEmail,
-        password: cleanPassword,
-      });
+      const result = finance.signup({ name, email, password });
       setLoading(false);
-      if (!result.success) {
-        setError(t(result.error));
-      } else if (onLogin) {
-        onLogin(result.user);
-      }
+      if (!result.success) return setError(t(result.error));
+      if (onLogin) onLogin(result.user);
     }, 300);
   };
 
@@ -82,14 +65,11 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
         {/* Left branding panel */}
         <aside className="login-brand-panel">
           <div className="brand-content">
-            <div className="brand-logo">
-              <span>FT</span>
-            </div>
+            <div className="brand-logo"><span>FT</span></div>
             <h1 className="brand-title">FinTrack AI</h1>
             <p className="brand-tagline">
               Create your free account to track, predict, and grow your wealth with AI.
             </p>
-
             <div className="brand-testimonial">
               <p className="testimonial-quote">
                 "FinTrack AI gave me complete visibility over my personal finances from day one."
@@ -113,34 +93,18 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                 type="button"
                 className="auth-theme-toggle"
                 onClick={finance.toggleTheme}
-                aria-label={finance.theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
-                title={finance.theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}
+                aria-label={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
+                title={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
               >
-                {finance.theme === 'dark' ? t('Light mode') : t('Dark mode')}
+                {t(isDark ? 'Light mode' : 'Dark mode')}
               </button>
               <LanguageSelector className="auth-language-selector" />
             </div>
-            {handleBackToHome && (
-              <button
-                type="button"
-                className="btn-back-home"
-                onClick={handleBackToHome}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  marginBottom: '16px',
-                  padding: '4px 0',
-                }}
-              >
-                ← Back to Home
-              </button>
-            )}
+
+            <button type="button" className="btn-back-home" onClick={goHome} style={BACK_BTN_STYLE}>
+              ← Back to Home
+            </button>
+
             <div className="mobile-logo">
               <div className="brand-logo brand-logo-sm"><span>FT</span></div>
               <span className="mobile-brand-name">FinTrack AI</span>
@@ -148,9 +112,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
 
             <div className="login-card-header">
               <h2 className="login-title">{t('Create an account')}</h2>
-              <p className="login-subtitle">
-                Start tracking your finances in seconds
-              </p>
+              <p className="login-subtitle">Start tracking your finances in seconds</p>
             </div>
 
             <form className="login-form" onSubmit={handleSubmit} noValidate>
@@ -163,7 +125,6 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                 </div>
               )}
 
-              {/* Full Name */}
               <div className="form-group">
                 <label htmlFor="create-name" className="form-label">{t('Full name')}</label>
                 <div className="input-wrapper">
@@ -172,13 +133,12 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     type="text"
                     className="form-input clean-input"
                     placeholder="Rohan Sharma"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    value={form.name}
+                    onChange={update('name')}
                   />
                 </div>
               </div>
 
-              {/* Email */}
               <div className="form-group">
                 <label htmlFor="create-email" className="form-label">{t('Email address')}</label>
                 <div className="input-wrapper">
@@ -187,13 +147,12 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     type="email"
                     className="form-input clean-input"
                     placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    value={form.email}
+                    onChange={update('email')}
                   />
                 </div>
               </div>
 
-              {/* Password */}
               <div className="form-group">
                 <label htmlFor="create-password" className="form-label">{t('Password')}</label>
                 <div className="input-wrapper">
@@ -202,8 +161,8 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     type={showPassword ? 'text' : 'password'}
                     className="form-input clean-input"
                     placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    value={form.password}
+                    onChange={update('password')}
                   />
                   <button
                     type="button"
@@ -215,22 +174,14 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className={`btn-login ${loading ? 'loading' : ''}`}
-                disabled={loading}
-              >
+              <button type="submit" className={`btn-login ${loading ? 'loading' : ''}`} disabled={loading}>
                 {loading ? <><span className="spinner" />{t('Creating account…')}</> : t('Create account')}
               </button>
             </form>
 
             <p className="signup-prompt">
               {t('Already have an account?')}{' '}
-              <button
-                type="button"
-                className="signup-link"
-                onClick={handleBackToLogin}
-              >
+              <button type="button" className="signup-link" onClick={goToLogin}>
                 {t('Sign in')}
               </button>
             </p>
