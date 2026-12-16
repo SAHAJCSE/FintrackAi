@@ -6,7 +6,6 @@ import InstantAddBars from '../chirag/InstantAddBars';
 import StockSuggestionsPanel from './StockSuggestionsPanel';
 import SpendingCard from './SpendingCard';
 import BudgetPrediction from '../keshav/BudgetPrediction';
-import ThemeToggle from '../keshav/ThemeToggle';
 import LatestTransactions from '../dhruv/LatestTransactions';
 import { formatCurrency } from '../../utils/finance';
 import { translate } from '../../utils/i18n';
@@ -29,7 +28,6 @@ export default function Dashboard() {
       <header className="dashboard-header">
         <div className="header-left">
           <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar}>☰</button>
-          <ThemeToggle />
           <div>
             <h1 className="header-title">{t('Welcome back')}, {currentUser?.name?.split(' ')[0] || 'there'}!</h1>
             <p className="header-subtitle">{t('Your AI financial coach — Financial overview')}</p>
