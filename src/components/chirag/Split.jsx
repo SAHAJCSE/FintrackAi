@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { formatCurrency } from '../utils/finance';
-import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
-import '../proFeatures.css';
+import { useFinance } from '../../context/FinanceContext';
+import { formatCurrency } from '../../utils/finance';
+import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
+import '../../proFeatures.css';
 
 function readLocalGroups() {
   try {

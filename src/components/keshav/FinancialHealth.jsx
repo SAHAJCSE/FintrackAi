@@ -1,7 +1,7 @@
 import React from 'react';
-import { calculateFinancialSummary, formatCurrency } from '../utils/finance';
-import { useFinance } from '../context/FinanceContext';
-import { translate } from '../utils/i18n';
+import { calculateFinancialSummary, formatCurrency } from '../../utils/finance';
+import { useFinance } from '../../context/FinanceContext';
+import { translate } from '../../utils/i18n';
 
 function FinancialHealth({ transactions: propTransactions }) {
   const finance = useFinance();

@@ -1,8 +1,8 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { useFinance } from '../context/FinanceContext';
-import LanguageSelector from './LanguageSelector';
-import { translate } from '../utils/i18n';
+import { useFinance } from '../../context/FinanceContext';
+import LanguageSelector from '../sahaj/LanguageSelector';
+import { translate } from '../../utils/i18n';
 
 const navItems = [
   { label: 'Home', title: 'Go to home', page: 'home', path: '/', icon: 'home', action: 'onHomeClick' },

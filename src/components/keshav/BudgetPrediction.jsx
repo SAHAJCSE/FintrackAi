@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { formatCurrency } from '../utils/finance';
-import { translate } from '../utils/i18n';
+import { useFinance } from '../../context/FinanceContext';
+import { formatCurrency } from '../../utils/finance';
+import { translate } from '../../utils/i18n';
 
 function BudgetPrediction({ transactions: propTransactions }) {
   const finance = useFinance();

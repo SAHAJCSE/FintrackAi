@@ -1,10 +1,10 @@
 import React from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { formatCurrency } from '../utils/finance';
-import { translate } from '../utils/i18n';
-import LanguageSelector from './LanguageSelector';
-import ShapeGrid from './ShapeGrid';
-import '../home.css';
+import { useFinance } from '../../context/FinanceContext';
+import { formatCurrency } from '../../utils/finance';
+import { translate } from '../../utils/i18n';
+import LanguageSelector from '../sahaj/LanguageSelector';
+import ShapeGrid from '../chirag/ShapeGrid';
+import '../../home.css';
 
 function HomePage(props) {
   const finance = useFinance();

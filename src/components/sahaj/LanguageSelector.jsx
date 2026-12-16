@@ -1,6 +1,6 @@
 import React from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { LANGUAGES, translate } from '../utils/i18n';
+import { useFinance } from '../../context/FinanceContext';
+import { LANGUAGES, translate } from '../../utils/i18n';
 
 function LanguageSelector({ className = '' }) {
   const { language, setLanguage } = useFinance();

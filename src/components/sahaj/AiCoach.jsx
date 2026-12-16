@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { normalizeCategory, formatCurrency } from '../utils/finance';
-import { useFinance } from '../context/FinanceContext';
-import { translate } from '../utils/i18n';
+import { normalizeCategory, formatCurrency } from '../../utils/finance';
+import { useFinance } from '../../context/FinanceContext';
+import { translate } from '../../utils/i18n';
 
 const SUGGESTIONS = [
   'How much did I spend on food?',
@@ -12,7 +12,7 @@ const SUGGESTIONS = [
   'What are my subscriptions?',
 ];
 
-const SUBSCRIPTION_BRANDS = ['netflix', 'hotstar', 'jiocinema', 'cult.fit', 'spotify', 'amazon prime'];
+const SUB_BRANDS = ['netflix', 'hotstar', 'jiocinema', 'cult.fit', 'spotify', 'amazon prime'];
 
 function AiCoach({ transactions: propTransactions }) {
   const { transactions: ctxTx, financialSummary, budgetUsage = {}, language } = useFinance();
@@ -30,70 +30,62 @@ function AiCoach({ transactions: propTransactions }) {
 
   function getCoachAnswer(question) {
     const q = question.toLowerCase();
+    const has = (...words) => words.some((w) => q.includes(w));
 
     if (!transactions.length) {
-      return q.includes('tip') || q.includes('save')
+      return has('tip', 'save')
         ? 'Follow the 50/30/20 rule (50% needs, 30% wants, 20% savings). Add transactions to unlock live insights!'
         : 'You have zero transactions yet. Click "+ Add Transaction" to start tracking.';
     }
 
-    if (q.includes('health') || q.includes('score')) {
-      const score = financialSummary?.healthScore ?? 0;
-      const status = score >= 75 ? 'Strong' : score >= 50 ? 'Moderate' : 'Needs Attention';
-      return `Your Financial Health Score is ${score}/100 (${status}).`;
+    if (has('health', 'score')) {
+      const s = financialSummary?.healthScore ?? 0;
+      return `Your Financial Health Score is ${s}/100 (${s >= 75 ? 'Strong' : s >= 50 ? 'Moderate' : 'Needs Attention'}).`;
     }
 
-    if (q.includes('budget') || q.includes('limit') || q.includes('pacing')) {
+    if (has('budget', 'limit', 'pacing')) {
       const over = Object.entries(budgetUsage).filter(([, u]) => u.isOver);
-      if (over.length) {
-        return `Budget alert: exceeded in ${over.map(([c, u]) => `${c} (${u.percent}%)`).join(', ')}.`;
-      }
+      if (over.length) return `Budget alert: exceeded in ${over.map(([c, u]) => `${c} (${u.percent}%)`).join(', ')}.`;
       const near = Object.entries(budgetUsage).filter(([, u]) => u.isNearLimit);
-      if (near.length) {
-        return `Notice: approaching budget limits in ${near.map(([c, u]) => `${c} (${u.percent}%)`).join(', ')}.`;
-      }
+      if (near.length) return `Notice: approaching limits in ${near.map(([c, u]) => `${c} (${u.percent}%)`).join(', ')}.`;
       return `All categories are within budget. Total spent: ${formatCurrency(financialSummary?.totalExpenses || 0)}.`;
     }
 
-    if (q.includes('save') || q.includes('saving') || q.includes('improve') || q.includes('tip')) {
+    if (has('save', 'saving', 'improve', 'tip')) {
       const rate = financialSummary?.savingsRate ?? 0;
-      if (rate >= 20) return `Great job! You are saving ${rate}% of your income (above the 20% goal).`;
-      if (rate > 0) return `Your savings rate is ${rate}%. Cut small recurring extras to reach the 20% benchmark.`;
-      return 'Expenses match or exceed income. Prioritize essentials and aim for 1–2 No-Spend days a week.';
+      if (rate >= 20) return `Great job! You are saving ${rate}% of your income.`;
+      if (rate > 0) return `Your savings rate is ${rate}%. Cut small extras to reach 20%.`;
+      return 'Expenses match or exceed income. Prioritize essentials and try 1–2 No-Spend days a week.';
     }
 
-    if (q.includes('food') || q.includes('groc') || q.includes('din')) {
-      const foodTotal = transactions
+    if (has('food', 'groc', 'din')) {
+      const total = transactions
         .filter((tx) => ['Food', 'Groceries'].includes(normalizeCategory(tx.category)))
         .reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
-      return t('You spent {amount} on food & groceries.').replace('{amount}', formatCurrency(foodTotal));
+      return t('You spent {amount} on food & groceries.').replace('{amount}', formatCurrency(total));
     }
 
-    if (q.includes('this month') || q.includes('total spend') || q.includes('spending') || q.includes('खर्च') || q.includes('ਖਰਚ')) {
-      const totalSpent = transactions.filter((tx) => tx.amount < 0).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
-      return t('You spent {amount} this month.').replace('{amount}', formatCurrency(totalSpent));
+    if (has('this month', 'total spend', 'spending', 'खर्च', 'ਖਰਚ')) {
+      const total = transactions.filter((tx) => tx.amount < 0).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+      return t('You spent {amount} this month.').replace('{amount}', formatCurrency(total));
     }
 
-    if (q.includes('subscription') || q.includes('सदस्यता') || q.includes('ਗਾਹਕੀ')) {
-      const subs = transactions.filter((tx) =>
-        SUBSCRIPTION_BRANDS.some((brand) => (tx.merchant || '').toLowerCase().includes(brand))
-      );
+    if (has('subscription', 'सदस्यता', 'ਗਾਹਕੀ')) {
+      const subs = transactions.filter((tx) => SUB_BRANDS.some((b) => (tx.merchant || '').toLowerCase().includes(b)));
       if (!subs.length) return t('No subscriptions found in your transactions.');
-      const list = subs.map((s) => `${s.merchant} (${formatCurrency(Math.abs(s.amount))})`).join(', ');
-      return `${t('Your subscriptions:')} ${list}.`;
+      return `${t('Your subscriptions:')} ${subs.map((s) => `${s.merchant} (${formatCurrency(Math.abs(s.amount))})`).join(', ')}.`;
     }
 
-    if (q.includes('overspending') || q.includes('overspend') || q.includes('highest') || q.includes('ज़्यादा') || q.includes('ਵੱਧ')) {
+    if (has('overspending', 'overspend', 'highest', 'ज़्यादा', 'ਵੱਧ')) {
       const totals = {};
       transactions.filter((tx) => tx.amount < 0).forEach((tx) => {
         const cat = normalizeCategory(tx.category);
         totals[cat] = (totals[cat] || 0) + Math.abs(tx.amount);
       });
       const top = Object.entries(totals).sort((a, b) => b[1] - a[1])[0];
-      if (!top) return t('No spending recorded yet.');
-      return t('Your highest spending category is {category} at {amount}.')
-        .replace('{category}', t(top[0]))
-        .replace('{amount}', formatCurrency(top[1]));
+      return top
+        ? t('Your highest spending category is {category} at {amount}.').replace('{category}', t(top[0])).replace('{amount}', formatCurrency(top[1]))
+        : t('No spending recorded yet.');
     }
 
     return t('I can currently answer questions about your spending, budget and subscriptions.');
@@ -118,7 +110,6 @@ function AiCoach({ transactions: propTransactions }) {
           ))}
         </div>
       )}
-
       <div className="ai-coach-messages">
         {messages.map((msg, i) => (
           <div key={i} className={`ai-coach-bubble ai-coach-bubble-${msg.role}`}>
@@ -127,7 +118,6 @@ function AiCoach({ transactions: propTransactions }) {
           </div>
         ))}
       </div>
-
       <form className="ai-coach-input-row" onSubmit={handleSubmit}>
         <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t('Ask a question...')} />
         <button type="submit" className="btn-primary">{t('Send')}</button>

@@ -1,10 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { formatCurrency } from '../utils/finance';
-import { translate } from '../utils/i18n';
-import { validateAmount, validateRequiredText, normalizeDateString } from '../utils/validation';
+import { useFinance } from '../../context/FinanceContext';
+import { formatCurrency } from '../../utils/finance';
+import { translate } from '../../utils/i18n';
+import { validateAmount, validateRequiredText, normalizeDateString } from '../../utils/validation';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
-import '../proFeatures.css';
+import '../../proFeatures.css';
 
 // Popular subscription presets for quick 1-click addition
 const POPULAR_PRESETS = [

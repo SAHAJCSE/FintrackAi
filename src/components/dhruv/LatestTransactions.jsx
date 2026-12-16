@@ -4,8 +4,8 @@
 // Each row shows the merchant name, category, date, and the amount.
 
 import React from 'react';
-import Panel from './Panel';
-import { useFinance } from '../context/FinanceContext';
+import Panel from '../chirag/Panel';
+import { useFinance } from '../../context/FinanceContext';
 
 function LatestTransactions({ transactions: propTransactions }) {
   const finance = useFinance();

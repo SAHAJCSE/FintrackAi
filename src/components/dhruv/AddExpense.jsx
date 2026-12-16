@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { translate } from '../utils/i18n';
-import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../utils/validation';
+import { useFinance } from '../../context/FinanceContext';
+import { translate } from '../../utils/i18n';
+import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
 
 function AddExpense({ onClose: propOnClose, defaultCategory: propDefaultCategory }) {
   const finance = useFinance();

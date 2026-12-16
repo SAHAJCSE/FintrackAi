@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import './NoSpendHeatmap.css';
-import { formatCurrency } from '../utils/finance';
-import { useFinance } from '../context/FinanceContext';
-import { translate } from '../utils/i18n';
-import { validateAmount, validateDate } from '../utils/validation';
+import { formatCurrency } from '../../utils/finance';
+import { useFinance } from '../../context/FinanceContext';
+import { translate } from '../../utils/i18n';
+import { validateAmount, validateDate } from '../../utils/validation';
 
 // Helper to format Date to YYYY-MM-DD
 function formatDateKey(date) {

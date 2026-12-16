@@ -1,5 +1,5 @@
 import React from 'react';
-import { useFinance } from '../context/FinanceContext';
+import { useFinance } from '../../context/FinanceContext';
 
 function ToastContainer() {
   const { toasts = [], dismissToast } = useFinance();

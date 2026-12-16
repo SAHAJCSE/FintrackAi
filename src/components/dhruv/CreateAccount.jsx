@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import '../login.css';
-import LanguageSelector from './LanguageSelector';
-import { translate } from '../utils/i18n';
+import { useFinance } from '../../context/FinanceContext';
+import '../../login.css';
+import LanguageSelector from '../sahaj/LanguageSelector';
+import { translate } from '../../utils/i18n';
 
 function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   const finance = useFinance();

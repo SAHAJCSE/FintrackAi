@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { formatCurrency } from '../utils/finance';
-import '../proFeatures.css';
+import { formatCurrency } from '../../utils/finance';
+import '../../proFeatures.css';
 
 /**
  * Standard category color palette matching the reference Money River design

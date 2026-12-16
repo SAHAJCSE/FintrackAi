@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { useFinance } from '../context/FinanceContext';
-import { formatCurrency } from '../utils/finance';
-import { validateAmount, validateRequiredText } from '../utils/validation';
-import '../proFeatures.css';
+import { useFinance } from '../../context/FinanceContext';
+import { formatCurrency } from '../../utils/finance';
+import { validateAmount, validateRequiredText } from '../../utils/validation';
+import '../../proFeatures.css';
 
 const COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
 

@@ -1,28 +1,29 @@
 import React from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useFinance } from './context/FinanceContext';
-import HomePage from './components/HomePage';
-import Login from './components/Login';
-import CreateAccount from './components/CreateAccount';
-import NotFound from './components/NotFound';
-import Sidebar from './components/Sidebar';
-import Dashboard from './components/Dashboard';
-import AddExpense from './components/AddExpense';
-import AiCoach from './components/AiCoach';
-import FinancialHealth from './components/FinancialHealth';
-import BudgetPrediction from './components/BudgetPrediction';
+import HomePage from './components/dhruv/HomePage';
+import Login from './components/dhruv/Login';
+import CreateAccount from './components/dhruv/CreateAccount';
+import NotFound from './components/sahaj/NotFound';
+import Sidebar from './components/chirag/Sidebar';
+import Dashboard from './components/sahaj/Dashboard';
+import AddExpense from './components/dhruv/AddExpense';
+import AiCoach from './components/sahaj/AiCoach';
+import FinancialHealth from './components/keshav/FinancialHealth';
+import BudgetPrediction from './components/keshav/BudgetPrediction';
+import ThemeToggle from './components/keshav/ThemeToggle';
 import ReceiptScanner from './components/comingSoon/ReceiptScanner';
-import NoSpendHeatmap from './components/NoSpendHeatmap';
+import NoSpendHeatmap from './components/keshav/NoSpendHeatmap';
 import VoiceFinancePage from './components/comingSoon/VoiceFinancePage';
-import MoneyRiver from './components/MoneyRiver';
-import Jars from './components/Jars';
-import Split from './components/Split';
-import InstantAddBars from './components/InstantAddBars';
-import Subscriptions from './components/Subscriptions';
-import TransactionsPage from './components/TransactionsPage';
-import LatestTransactions from './components/LatestTransactions';
-import ToastContainer from './components/ToastContainer';
-import MobileBottomNav from './components/MobileBottomNav';
+import MoneyRiver from './components/chirag/MoneyRiver';
+import Jars from './components/chirag/Jars';
+import Split from './components/chirag/Split';
+import InstantAddBars from './components/chirag/InstantAddBars';
+import Subscriptions from './components/dhruv/Subscriptions';
+import TransactionsPage from './components/dhruv/TransactionsPage';
+import LatestTransactions from './components/dhruv/LatestTransactions';
+import ToastContainer from './components/chirag/ToastContainer';
+import MobileBottomNav from './components/sahaj/MobileBottomNav';
 
 function ProtectedRoute({ children }) {
   const { isLoggedIn } = useFinance();
@@ -41,7 +42,7 @@ function PublicOnlyRoute({ children }) {
 
 function PageShell({ pageClass, mainClass, showBar = true, showTheme = false, children }) {
   const {
-    theme, toggleTheme, toggleSidebar, navigateTo,
+    toggleSidebar, navigateTo,
     isSidebarOpenMobile, setIsSidebarOpenMobile,
   } = useFinance();
 
@@ -57,11 +58,7 @@ function PageShell({ pageClass, mainClass, showBar = true, showTheme = false, ch
             <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar} title="Toggle Sidebar Menu">
               ☰
             </button>
-            {showTheme && (
-              <button type="button" className="theme-toggle-btn" onClick={toggleTheme}>
-                {theme === 'dark' ? 'Light Theme' : 'Dark Theme'}
-              </button>
-            )}
+            {showTheme && <ThemeToggle />}
             <button type="button" className="btn-primary" onClick={() => navigateTo('dashboard', '/dashboard')}>
               ← Back to Dashboard
             </button>
