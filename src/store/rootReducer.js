@@ -1,7 +1,9 @@
-// Root reducer composition for the centralized Redux store.
-// Domain slices (auth, transactions, dashboard, etc.) are registered here as each milestone is integrated.
-const initialRootState = {};
+import { combineReducers } from '@reduxjs/toolkit';
+import authReducer from './slices/authSlice.js';
 
-export default function rootReducer(state = initialRootState) {
-  return state;
-}
+// Root reducer composition for the centralized Redux store.
+const rootReducer = combineReducers({
+  auth: authReducer,
+});
+
+export default rootReducer;
