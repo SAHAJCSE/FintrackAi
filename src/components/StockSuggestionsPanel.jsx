@@ -28,13 +28,13 @@ export default function StockSuggestionsPanel() {
   useEffect(() => { load(); }, []);
 
   return (
-    <Panel title={translate('Top stock suggestions', language)} badge="Live API" badgeTone="live" action={loading ? 'Refreshing…' : 'Refresh'} onAction={() => !loading && load()}>
+    <Panel title={translate('Top stock suggestions', language)} action={loading ? 'Refreshing…' : 'Refresh'} onAction={() => !loading && load()}>
       <div className="stock-panel-controls">
         <span className="stock-updated-at">India (NSE)</span>
         {updatedAt && !loading && !error && <span className="stock-updated-at">Updated {updatedAt}</span>}
       </div>
 
-      {loading && <div className="stock-state-box"><span className="stock-loading-dot" /><span>Fetching live NSE quotes…</span></div>}
+      {loading && <div className="stock-state-box"><span className="stock-loading-dot" /><span>Fetching NSE quotes…</span></div>}
 
       {!loading && error && (
         <div className="stock-state-box stock-state-error">
@@ -63,7 +63,7 @@ export default function StockSuggestionsPanel() {
           </div>
           <p className="panel-footer-note stock-disclaimer">
             {financialSummary.totalBalance > 0 ? `Surplus cash flow (${financialSummary.savingsRate}% savings). ` : ''}
-            Live NSE quotes · Informational only.
+            NSE quotes · Informational only.
           </p>
         </>
       )}
