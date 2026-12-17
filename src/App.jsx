@@ -24,7 +24,6 @@ import LatestTransactions from './components/LatestTransactions';
 import ToastContainer from './components/ToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
 
-// Short alias URLs redirected to their main pages
 const REDIRECTS = [
   ['/home', '/'],
   ['/scanner', '/receipt-scanner'],
@@ -45,7 +44,6 @@ const REDIRECTS = [
   ['/all-transactions', '/transactions'],
 ];
 
-// Blocks unauthenticated users and sends them to /login
 function ProtectedRoute({ children }) {
   const { isLoggedIn } = useFinance();
   const location = useLocation();
@@ -53,7 +51,6 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-// Redirects already logged-in users away from /login or /register
 function PublicOnlyRoute({ children }) {
   const { isLoggedIn } = useFinance();
   const location = useLocation();
@@ -62,7 +59,6 @@ function PublicOnlyRoute({ children }) {
   return children;
 }
 
-// Common page layout: Sidebar + mobile backdrop + optional top bar + page content
 function PageShell({ pageClass, mainClass, showBar = true, children }) {
   const { toggleSidebar, navigateTo, isSidebarOpenMobile, setIsSidebarOpenMobile } = useFinance();
 
@@ -89,7 +85,6 @@ function PageShell({ pageClass, mainClass, showBar = true, children }) {
   );
 }
 
-// Instant natural-language entry page
 function InstantAddPage({ transactions, addTransaction, deleteTransaction, updateTransaction, openAddExpense }) {
   return (
     <div className="instant-add-view-content">
@@ -125,8 +120,6 @@ function App() {
 
   const goDashboard = () => navigateTo('dashboard', '/dashboard');
   const goProtected = (page, path) => () => navigateTo(isLoggedIn ? page : 'login', isLoggedIn ? path : '/login');
-
-  // Helper to wrap any protected page with ProtectedRoute + PageShell
   const renderPage = (pageClass, mainClass, node, showBar = true) => (
     <ProtectedRoute>
       <PageShell pageClass={pageClass} mainClass={mainClass} showBar={showBar}>
