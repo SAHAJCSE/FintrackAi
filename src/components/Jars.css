@@ -1,0 +1,710 @@
+/* ==========================================================================
+   3D Money Jar Studio UI (.mj-*) — Inspired by Clean Editorial Showcase
+   ========================================================================== */
+
+.jars-page-wrapper,
+.jars-main {
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100%;
+}
+
+.mj-page {
+  --mj-bg: #000000;
+  --mj-stage-bg: #000000;
+  --mj-card-bg: #0b0d10;
+  --mj-soft: #14171c;
+  --mj-border: rgba(255, 255, 255, 0.09);
+  --mj-text: #f7f8fa;
+  --mj-muted: #98a2b3;
+  --mj-amber: #dca437;
+  --mj-amber-text: #f0bc52;
+  --mj-green: #26b868;
+  --mj-btn-bg: #f6f7f9;
+  --mj-btn-text: #101316;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--mj-bg);
+  color: var(--mj-text);
+  padding-bottom: 120px;
+  box-sizing: border-box;
+}
+
+.mj-page.is-light {
+  --mj-bg: #f6f5f2;
+  --mj-stage-bg: #f7f6f3;
+  --mj-card-bg: #ffffff;
+  --mj-soft: #f0efe9;
+  --mj-border: rgba(15, 23, 42, 0.08);
+  --mj-text: #151618;
+  --mj-muted: #6c6e75;
+  --mj-amber: #d9a03b;
+  --mj-amber-text: #b77c1f;
+  --mj-green: #29b465;
+  --mj-btn-bg: #1e1f22;
+  --mj-btn-text: #ffffff;
+}
+
+.mj-shell {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- Header ---------- */
+.mj-header {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  padding: 14px 16px 8px;
+  border-bottom: 1px solid var(--mj-border);
+  gap: 8px;
+}
+
+.mj-header-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--mj-text);
+}
+
+.mj-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mj-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.12s ease;
+}
+
+.mj-icon-btn:hover {
+  background: var(--mj-soft);
+}
+
+.mj-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.mj-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mj-add-circle-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  background: #22c55e;
+  color: #04210f;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(34, 197, 94, 0.32);
+  transition: transform 0.14s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mj-add-circle-btn:hover {
+  background: #16a34a;
+  color: #ffffff;
+  transform: translateY(-1px) scale(1.04);
+}
+
+.mj-add-circle-btn:active {
+  transform: scale(0.93);
+}
+
+/* ---------- 3D Hero Stage ---------- */
+.mj-hero-stage {
+  position: relative;
+  width: 100%;
+  padding: 4px 16px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--mj-stage-bg);
+}
+
+.mj3d-stage {
+  width: 100%;
+  height: clamp(290px, 43vh, 390px);
+  position: relative;
+  user-select: none;
+}
+
+.mj3d-canvas-mount {
+  width: 100%;
+  height: 100%;
+}
+
+.mj3d-canvas-mount canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Curved Drag-to-Rotate Guide */
+.mj-rotate-hint {
+  margin-top: -18px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  color: var(--mj-muted);
+}
+
+.mj-rotate-arc {
+  width: 196px;
+  height: 30px;
+  opacity: 0.6;
+}
+
+.mj-rotate-hint span {
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* Floating Deposit Delta Toast over Jar */
+.mj-deposit-pop {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  background: var(--mj-btn-bg);
+  color: var(--mj-btn-text);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ---------- Rounded Goal Sheet Card (Reference Piece) ---------- */
+.mj-sheet-card {
+  margin: 0 14px;
+  padding: 24px 22px 22px;
+  border-radius: 28px;
+  background: var(--mj-card-bg);
+  border: 1px solid var(--mj-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mj-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mj-goal-title {
+  margin: 0;
+  font-size: clamp(1.45rem, 5.5vw, 1.82rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--mj-text);
+}
+
+.mj-goal-delete {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--mj-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mj-goal-delete:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.mj-amount-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mj-amount-main {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-amount-main strong {
+  font-size: clamp(1.25rem, 4.8vw, 1.48rem);
+  font-weight: 800;
+  color: var(--mj-text);
+}
+
+.mj-amount-main span {
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--mj-muted);
+}
+
+.mj-pct-label {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--mj-amber-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-pct-label.is-complete {
+  color: var(--mj-green);
+}
+
+.mj-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--mj-soft);
+  overflow: hidden;
+}
+
+.mj-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--mj-amber);
+}
+
+.mj-progress-fill.is-complete {
+  background: var(--mj-green);
+}
+
+.mj-complete-banner {
+  margin: 0;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--mj-amber-text);
+}
+
+/* Primary Solid Black Action Button */
+.mj-primary-btn {
+  width: 100%;
+  height: 54px;
+  border-radius: 16px;
+  border: none;
+  background: var(--mj-btn-bg);
+  color: var(--mj-btn-text);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.14s ease, opacity 0.16s ease;
+  margin-top: 2px;
+}
+
+.mj-primary-btn:hover {
+  opacity: 0.92;
+}
+
+.mj-primary-btn:active {
+  transform: scale(0.98);
+}
+
+/* Expandable Deposit Drawer Inside Sheet */
+.mj-deposit-drawer {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.mj-quick-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 390px) {
+  .mj-quick-chips {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.mj-chip-btn {
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--mj-border);
+  background: var(--mj-soft);
+  color: var(--mj-text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mj-chip-btn:hover {
+  border-color: var(--mj-amber);
+  background: rgba(220, 164, 55, 0.14);
+}
+
+.mj-chip-btn:active {
+  transform: scale(0.95);
+}
+
+.mj-custom-form {
+  display: flex;
+  gap: 8px;
+}
+
+.mj-custom-form input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--mj-border);
+  background: var(--mj-soft);
+  color: var(--mj-text);
+  padding: 0 14px;
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.mj-custom-form input:focus {
+  border-color: var(--mj-amber);
+}
+
+.mj-custom-submit {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 13px;
+  border: none;
+  background: var(--mj-amber);
+  color: #16130d;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mj-withdraw-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mj-text-btn {
+  border: none;
+  background: transparent;
+  color: var(--mj-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.mj-text-btn:hover:not(:disabled) {
+  color: var(--mj-text);
+}
+
+.mj-text-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Jar Switcher Strip ---------- */
+.mj-switcher-section {
+  padding: 4px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mj-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.mj-switcher-head span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mj-muted);
+}
+
+.mj-switcher-head strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--mj-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-jar-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.mj-jar-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mj-jar-pill {
+  flex: 0 0 auto;
+  min-width: 138px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1.5px solid var(--mj-border);
+  background: var(--mj-card-bg);
+  color: var(--mj-text);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.mj-jar-pill.is-active {
+  border-color: var(--mj-text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.mj-jar-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.mj-jar-pill-pct {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--mj-amber-text);
+}
+
+.mj-jar-pill-pct.is-complete {
+  color: var(--mj-green);
+}
+
+.mj-jar-pill-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.mj-jar-pill-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--mj-soft);
+  overflow: hidden;
+}
+
+.mj-jar-pill-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--mj-amber);
+}
+
+.mj-jar-pill-bar i.is-complete {
+  background: var(--mj-green);
+}
+
+.mj-jar-pill.is-new {
+  min-width: 108px;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  color: var(--mj-muted);
+  font-weight: 700;
+  font-size: 0.82rem;
+  gap: 4px;
+}
+
+/* ---------- Create New Jar Modal Popup ---------- */
+.mj-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1450;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.mj-modal-dialog {
+  width: 100%;
+  max-width: 440px;
+  padding: 22px;
+  border-radius: 26px;
+  background: var(--mj-card-bg);
+  border: 1px solid var(--mj-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--mj-text);
+}
+
+.mj-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mj-modal-head h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+
+.mj-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--mj-border);
+  background: var(--mj-soft);
+  color: var(--mj-text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.mj-create-card {
+  margin: 0 14px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--mj-card-bg);
+  border: 1px solid var(--mj-border);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mj-create-card h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.mj-create-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mj-create-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--mj-muted);
+}
+
+.mj-create-fields label.is-wide {
+  grid-column: 1 / -1;
+}
+
+.mj-create-fields input,
+.mj-create-fields select {
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--mj-border);
+  background: var(--mj-soft);
+  color: var(--mj-text);
+  padding: 0 12px;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.mj-create-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mj-btn-ghost {
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--mj-border);
+  background: var(--mj-soft);
+  color: var(--mj-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mj-btn-solid {
+  height: 44px;
+  border-radius: 13px;
+  border: none;
+  background: var(--mj-btn-bg);
+  color: var(--mj-btn-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mj-empty-hero {
+  margin: 0 14px;
+  padding: 28px 22px;
+  border-radius: 26px;
+  background: var(--mj-card-bg);
+  border: 1px solid var(--mj-border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.mj-empty-hero h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.mj-empty-hero p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--mj-muted);
+  max-width: 300px;
+}

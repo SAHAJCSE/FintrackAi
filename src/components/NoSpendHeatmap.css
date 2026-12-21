@@ -2,19 +2,31 @@
    Activity Calendar v2 (.ac2-*) — Editorial Circular Calendar + 30-Day Grid
    ========================================================================== */
 
-.ns-page-wrapper,
-.ns-main-container {
+.ns-page-wrapper {
   padding: 0 !important;
   margin: 0 !important;
   max-width: none !important;
   width: 100%;
+  min-height: 100dvh;
+}
+
+.ns-main-container {
+  padding: 0 !important;
+  margin: 0 auto !important;
+  max-width: none !important;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 100dvh;
 }
 
 .ac2-page {
-  --ac2-bg: #0c0e11;
-  --ac2-surface: #14171c;
-  --ac2-soft: #1d2128;
-  --ac2-border: rgba(255, 255, 255, 0.08);
+  --ac2-bg: #000000;
+  --ac2-surface: #0b0d10;
+  --ac2-soft: #14171c;
+  --ac2-border: rgba(255, 255, 255, 0.09);
   --ac2-text: #f6f8fa;
   --ac2-muted: #98a2b3;
   --ac2-green: #24dc7f;
@@ -34,8 +46,11 @@
   width: 100%;
   background: var(--ac2-bg);
   color: var(--ac2-text);
-  padding: 18px 16px 124px;
+  padding: 20px 16px 124px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .ac2-page.is-light {
@@ -67,6 +82,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  align-self: center;
 }
 
 /* ---------- Topbar ---------- */

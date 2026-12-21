@@ -19,6 +19,7 @@ import {
   Moon,
   Camera,
   PieChart,
+  User,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import LanguageSelector from './LanguageSelector';
@@ -34,6 +35,7 @@ const MORE_FEATURES = [
   { label: 'Activity Calendar', desc: 'No-spend streaks & heatmap', page: 'nospend', path: '/no-spend', icon: Calendar },
   { label: 'Money Jars', desc: 'Savings goals & targets', page: 'jars', path: '/jars', icon: PiggyBank },
   { label: 'Split Bills', desc: 'Share expenses with friends', page: 'split', path: '/split', icon: Users },
+  { label: 'Profile', desc: 'Username, photo & PIN lock', page: 'profile', path: '/profile', icon: User },
   { label: 'Preferences', desc: 'Goals, income & currency', page: 'onboarding', path: '/onboarding', icon: SlidersHorizontal },
 ];
 
@@ -196,10 +198,16 @@ export default function MobileBottomNav() {
                     onChange={handlePhotoUpload}
                     style={{ display: 'none' }}
                   />
-                  <div className="rtl-profile-info">
+                  <button
+                    type="button"
+                    className="rtl-profile-info"
+                    onClick={() => go('profile', '/profile')}
+                    style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+                    aria-label="Open profile page"
+                  >
                     <span className="rtl-profile-name">{currentUser?.name || 'Account'}</span>
                     <span className="rtl-profile-email">{currentUser?.email || ''}</span>
-                  </div>
+                  </button>
                 </div>
                 <button
                   type="button"

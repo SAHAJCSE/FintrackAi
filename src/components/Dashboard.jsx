@@ -10,6 +10,9 @@ import {
   Camera,
   PieChart,
   Send,
+  Repeat,
+  PiggyBank,
+  HeartPulse,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
@@ -286,6 +289,36 @@ export default function Dashboard() {
       {/* Soft Rounded Bottom Sheet Surface */}
       <section className="nd-sheet">
         <span className="nd-sheet-handle" aria-hidden="true" />
+
+        {/* Quick Circle Shortcuts Card: Subscriptions, Money Jar, Health Score */}
+        <div className="nd-quick-card" aria-label="Quick features">
+          {[
+            { id: 'subs', label: t('Subscriptions'), icon: Repeat, color: '#8b5cf6', onClick: () => navigateTo('subscriptions', '/subscriptions') },
+            { id: 'jars', label: t('Money Jar'), icon: PiggyBank, color: '#d9a03b', onClick: () => navigateTo('jars', '/jars') },
+            { id: 'health', label: t('Health Score'), icon: HeartPulse, color: '#10b981', onClick: () => navigateTo('health', '/health') },
+          ].map((item) => {
+            const IconComp = item.icon;
+            return (
+              <motion.button
+                key={item.id}
+                type="button"
+                className="nd-quick-item"
+                whileTap={{ scale: 0.93 }}
+                onClick={item.onClick}
+              >
+                <span
+                  className="nd-quick-circle"
+                  style={{
+                    color: item.color,
+                  }}
+                >
+                  <IconComp size={20} strokeWidth={2.1} />
+                </span>
+                <span className="nd-quick-label">{item.label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
 
         <div className="nd-sheet-head">
           <h2 className="nd-sheet-title">{t('Transactions')}</h2>

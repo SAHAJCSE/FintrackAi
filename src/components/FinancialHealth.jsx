@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import NumberFlow from '@number-flow/react';
 import {
@@ -36,19 +36,29 @@ function clamp(n, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-function RingNode({ score, color, label, active, onClick, className }) {
-  const size = 66;
-  const stroke = 5;
+function RingNode({ score, color, label, active, onClick, className, delay = 0, loaded = true }) {
+  const size = 68;
+  const stroke = 5.5;
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const dash = (clamp(score) / 100) * circ;
+  const targetVal = loaded ? clamp(score) : 0;
+  const dash = (targetVal / 100) * circ;
 
   return (
     <motion.button
       type="button"
       className={`fh-ring-node ${className} ${active ? 'is-active' : ''}`}
       onClick={onClick}
+      initial={{ opacity: 0, scale: 0.72 }}
+      animate={{ opacity: 1, scale: active ? 1.09 : 1 }}
+      transition={{ duration: 0.52, delay, ease: [0.22, 1, 0.36, 1] }}
       whileTap={{ scale: 0.94 }}
+      style={{
+        borderColor: color,
+        boxShadow: active
+          ? `0 0 0 3px ${color}33, 0 8px 20px ${color}40`
+          : `0 0 0 2px ${color}26, 0 4px 12px ${color}1f`,
+      }}
       aria-label={`${label} score ${score}`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -58,7 +68,7 @@ function RingNode({ score, color, label, active, onClick, className }) {
           r={r}
           fill="var(--fh-node-bg)"
           stroke={color}
-          strokeOpacity="0.2"
+          strokeOpacity="0.22"
           strokeWidth={stroke}
         />
         <motion.circle
@@ -72,11 +82,13 @@ function RingNode({ score, color, label, active, onClick, className }) {
           strokeDasharray={`${circ} ${circ}`}
           initial={{ strokeDashoffset: circ }}
           animate={{ strokeDashoffset: circ - dash }}
-          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 1.05, delay: delay + 0.08, ease: [0.22, 1, 0.36, 1] }}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>
-      <span className="fh-ring-val">{clamp(score)}</span>
+      <span className="fh-ring-val" style={{ color }}>
+        <NumberFlow value={targetVal} />
+      </span>
     </motion.button>
   );
 }
@@ -191,6 +203,12 @@ function FinancialHealth({ transactions: propTransactions }) {
   }, [summary, transactions, subscriptions, budgetUsage, hasTransactions]);
 
   const [selectedPillar, setSelectedPillar] = useState('savings');
+  const [chartLoaded, setChartLoaded] = useState(false);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setChartLoaded(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
 
   const statusLabel = !hasTransactions
     ? 'NO DATA YET'
@@ -225,7 +243,7 @@ function FinancialHealth({ transactions: propTransactions }) {
       id: 'budget',
       label: 'Budgeting',
       score: metrics.budgetScore,
-      color: '#16c47f',
+      color: '#0ea5e9',
       note: `${metrics.expenseRatio}% of income spent`,
       Icon: Target,
     },
@@ -241,7 +259,7 @@ function FinancialHealth({ transactions: propTransactions }) {
       id: 'debts',
       label: 'Debts',
       score: metrics.debtScore,
-      color: '#22c55e',
+      color: '#f97316',
       note: metrics.activeSubTotal > 0 ? `${formatMoney(metrics.activeSubTotal, currency)}/mo recurring` : 'Low recurring burden',
       Icon: ShieldCheck,
     },
@@ -293,21 +311,60 @@ function FinancialHealth({ transactions: propTransactions }) {
           {/* Curved Arc Labels matching reference image */}
           <svg className="fh-arc-svg" viewBox="0 0 340 340" aria-hidden="true">
             <defs>
+              <linearGradient id="fhOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#0ea5e9" />
+                <stop offset="35%" stopColor="#a855f7" />
+                <stop offset="70%" stopColor="#f97316" />
+                <stop offset="100%" stopColor="#10b981" />
+              </linearGradient>
+              <path id="fhArcTop" d="M 88 16 A 162 162 0 0 1 252 16" />
               <path id="fhArcLeft" d="M 52 246 A 136 136 0 0 1 52 94" />
               <path id="fhArcRight" d="M 288 94 A 136 136 0 0 1 288 246" />
               <path id="fhArcBottom" d="M 88 294 A 136 136 0 0 0 252 294" />
             </defs>
-            <text className="fh-arc-label">
+            {/* Animated outer multi-color chart border drawing from 0 to score */}
+            <circle
+              cx="170"
+              cy="170"
+              r="94"
+              fill="none"
+              stroke="url(#fhOrbitGrad)"
+              strokeOpacity="0.16"
+              strokeWidth="7"
+            />
+            <motion.circle
+              cx="170"
+              cy="170"
+              r="94"
+              fill="none"
+              stroke="url(#fhOrbitGrad)"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={`${2 * Math.PI * 94}`}
+              initial={{ strokeDashoffset: 2 * Math.PI * 94 }}
+              animate={{
+                strokeDashoffset:
+                  2 * Math.PI * 94 * (1 - (chartLoaded ? clamp(metrics.overall) : 0) / 100),
+              }}
+              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
+              transform="rotate(-90 170 170)"
+            />
+            <text className="fh-arc-label" style={{ fill: '#0ea5e9' }}>
+              <textPath href="#fhArcTop" startOffset="50%" textAnchor="middle">
+                BUDGETING
+              </textPath>
+            </text>
+            <text className="fh-arc-label" style={{ fill: '#a855f7' }}>
               <textPath href="#fhArcLeft" startOffset="50%" textAnchor="middle">
                 INVESTMENTS
               </textPath>
             </text>
-            <text className="fh-arc-label">
+            <text className="fh-arc-label" style={{ fill: '#f97316' }}>
               <textPath href="#fhArcRight" startOffset="50%" textAnchor="middle">
                 DEBTS
               </textPath>
             </text>
-            <text className="fh-arc-label">
+            <text className="fh-arc-label" style={{ fill: '#10b981' }}>
               <textPath href="#fhArcBottom" startOffset="50%" textAnchor="middle">
                 SAVINGS
               </textPath>
@@ -315,21 +372,28 @@ function FinancialHealth({ transactions: propTransactions }) {
           </svg>
 
           {/* Center Score */}
-          <div className="fh-center-score">
+          <motion.div
+            className="fh-center-score"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          >
             <span className="fh-big-num">
-              <NumberFlow value={metrics.overall} />
+              <NumberFlow value={chartLoaded ? metrics.overall : 0} />
             </span>
             <span className="fh-out-of">/100</span>
-          </div>
+          </motion.div>
 
-          {/* 4 Orbital Progress Ring Nodes */}
+          {/* 4 Distinct-Colored Orbital Progress Ring Nodes */}
           <RingNode
             score={metrics.budgetScore}
-            color="#16c47f"
+            color="#0ea5e9"
             label="Budgeting"
             active={selectedPillar === 'budget'}
             onClick={() => setSelectedPillar('budget')}
             className="is-top"
+            delay={0.05}
+            loaded={chartLoaded}
           />
           <RingNode
             score={metrics.investmentsScore}
@@ -338,14 +402,18 @@ function FinancialHealth({ transactions: propTransactions }) {
             active={selectedPillar === 'investments'}
             onClick={() => setSelectedPillar('investments')}
             className="is-left"
+            delay={0.14}
+            loaded={chartLoaded}
           />
           <RingNode
             score={metrics.debtScore}
-            color="#22c55e"
+            color="#f97316"
             label="Debts"
             active={selectedPillar === 'debts'}
             onClick={() => setSelectedPillar('debts')}
             className="is-right"
+            delay={0.22}
+            loaded={chartLoaded}
           />
           <RingNode
             score={metrics.savingsScore}
@@ -354,6 +422,8 @@ function FinancialHealth({ transactions: propTransactions }) {
             active={selectedPillar === 'savings'}
             onClick={() => setSelectedPillar('savings')}
             className="is-bottom"
+            delay={0.3}
+            loaded={chartLoaded}
           />
         </section>
 

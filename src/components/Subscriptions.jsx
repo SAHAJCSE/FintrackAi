@@ -354,8 +354,8 @@ export default function Subscriptions() {
         <button
           type="button"
           className="subx-profile-btn"
-          onClick={() => navigateTo('dashboard', '/dashboard')}
-          aria-label="Home"
+          onClick={() => navigateTo('profile', '/profile')}
+          aria-label="Profile"
         >
           {profilePhoto ? <img src={profilePhoto} alt="Profile" /> : <User size={20} />}
         </button>
@@ -410,11 +410,18 @@ export default function Subscriptions() {
         </div>
       </section>
 
-      {/* Full-Width + Add Pill */}
-      <button type="button" className="subx-add-pill" onClick={openAdd}>
-        <Plus size={18} strokeWidth={2.2} />
-        <span>Add</span>
-      </button>
+      {/* Green Circular + Add Icon Button */}
+      <div className="subx-add-row">
+        <button
+          type="button"
+          className="subx-add-circle-btn"
+          onClick={openAdd}
+          aria-label="Add subscription"
+          title="Add subscription"
+        >
+          <Plus size={22} strokeWidth={2.6} />
+        </button>
+      </div>
 
       {/* Simple Category Chips */}
       <div className="subx-cat-chips" role="tablist" aria-label="Subscription categories">

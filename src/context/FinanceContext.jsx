@@ -12,6 +12,8 @@ export const STORAGE_KEY_JARS = 'fintrack-pro-jars';
 export const STORAGE_KEY_SPLIT = 'fintrack-pro-split';
 export const STORAGE_KEY_SUBSCRIPTIONS = 'fintrack_subscriptions_v2';
 export const STORAGE_KEY_ONBOARDING = 'fintrack_onboarding_v1';
+const STORAGE_KEY_PIN_ENABLED = 'fintrack_pin_lock_enabled';
+const STORAGE_KEY_PIN_CODE = 'fintrack_pin_lock_code';
 const STORAGE_KEY_CLEAN_START = 'fintrack_clean_start_v1';
 
 export const starterJars = [
@@ -443,6 +445,34 @@ export function FinanceProvider({ children }) {
       return '';
     }
   });
+  const [pinEnabled, setPinEnabled] = useState(() => {
+    try {
+      return (
+        localStorage.getItem(STORAGE_KEY_PIN_ENABLED) === '1' &&
+        /^\d{4}$/.test(localStorage.getItem(STORAGE_KEY_PIN_CODE) || '')
+      );
+    } catch {
+      return false;
+    }
+  });
+  const [pinCode, setPinCodeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_PIN_CODE) || '';
+      return /^\d{4}$/.test(saved) ? saved : '';
+    } catch {
+      return '';
+    }
+  });
+  const [isAppLocked, setIsAppLocked] = useState(() => {
+    try {
+      const hasSession = Boolean(getInitialCurrentUser());
+      const enabled = localStorage.getItem(STORAGE_KEY_PIN_ENABLED) === '1';
+      const code = localStorage.getItem(STORAGE_KEY_PIN_CODE) || '';
+      return hasSession && enabled && /^\d{4}$/.test(code);
+    } catch {
+      return false;
+    }
+  });
   const [language, setLanguage] = useState(() => {
     try {
       const savedLanguage = localStorage.getItem('fintrack_language');
@@ -468,6 +498,7 @@ export function FinanceProvider({ children }) {
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
     if (path === '/statistics' || path === '/stats' || path === '/categories') return 'statistics';
+    if (path === '/profile') return 'profile';
     if (path === '/dashboard') return 'dashboard';
     if (path === '/login') return 'login';
     if (path === '/register') return 'register';
@@ -492,6 +523,7 @@ export function FinanceProvider({ children }) {
       jars: '/jars',
       split: '/split',
       subscriptions: '/subscriptions',
+      profile: '/profile',
       login: '/login',
       register: '/register',
     };
@@ -1021,6 +1053,7 @@ export function FinanceProvider({ children }) {
       jars: '/jars',
       split: '/split',
       subscriptions: '/subscriptions',
+      profile: '/profile',
       login: '/login',
       register: '/register',
     };
@@ -1050,6 +1083,80 @@ export function FinanceProvider({ children }) {
       console.error('Failed to persist profile photo:', err);
     }
   }, []);
+
+  const updateUserProfile = useCallback(({ name }) => {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return { success: false, error: 'Name cannot be empty.' };
+
+    setCurrentUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, name: cleanName };
+      try {
+        localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(updated));
+      } catch (err) {
+        console.error('Failed to save updated current user:', err);
+      }
+      return updated;
+    });
+
+    setUsers((prev) => {
+      const updatedUsers = prev.map((u) => {
+        if (currentUser && (u.id === currentUser.id || (u.email || '').toLowerCase() === (currentUser.email || '').toLowerCase())) {
+          return { ...u, name: cleanName };
+        }
+        return u;
+      });
+      try {
+        localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(updatedUsers));
+      } catch (err) {
+        console.error('Failed to save updated users list:', err);
+      }
+      return updatedUsers;
+    });
+
+    return { success: true };
+  }, [currentUser]);
+
+  const setPinCode = useCallback((code) => {
+    const clean = String(code || '').trim();
+    if (!/^\d{4}$/.test(clean)) return false;
+    setPinCodeState(clean);
+    setPinEnabled(true);
+    setIsAppLocked(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_PIN_CODE, clean);
+      localStorage.setItem(STORAGE_KEY_PIN_ENABLED, '1');
+    } catch (err) {
+      console.error('Failed to persist PIN lock:', err);
+    }
+    return true;
+  }, []);
+
+  const disablePin = useCallback(() => {
+    setPinCodeState('');
+    setPinEnabled(false);
+    setIsAppLocked(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY_PIN_CODE);
+      localStorage.removeItem(STORAGE_KEY_PIN_ENABLED);
+    } catch (err) {
+      console.error('Failed to clear PIN lock:', err);
+    }
+  }, []);
+
+  const verifyPin = useCallback((input) => {
+    return /^\d{4}$/.test(String(input || '')) && String(input) === pinCode;
+  }, [pinCode]);
+
+  const unlockApp = useCallback(() => {
+    setIsAppLocked(false);
+  }, []);
+
+  const lockApp = useCallback(() => {
+    if (pinEnabled && /^\d{4}$/.test(pinCode)) {
+      setIsAppLocked(true);
+    }
+  }, [pinEnabled, pinCode]);
 
   const openAddExpense = useCallback((defaultCategory = 'Food') => {
     setAddExpenseDefaultCategory(defaultCategory);
@@ -1220,6 +1327,7 @@ export function FinanceProvider({ children }) {
     setNeedsOnboarding(false);
     setIsLoggedIn(false);
     setIsRegistering(false);
+    setIsAppLocked(false);
     try {
       localStorage.removeItem(STORAGE_KEY_CURRENT_USER);
     } catch (err) {
@@ -1311,6 +1419,15 @@ export function FinanceProvider({ children }) {
     setIsMoreDrawerOpen,
     profilePhoto,
     updateProfilePhoto,
+    updateUserProfile,
+    pinEnabled,
+    pinCode,
+    isAppLocked,
+    setPinCode,
+    disablePin,
+    verifyPin,
+    unlockApp,
+    lockApp,
     toggleSidebar,
     closeMobileSidebar,
     isAddExpenseOpen,
@@ -1374,6 +1491,15 @@ export function FinanceProvider({ children }) {
     isMoreDrawerOpen,
     profilePhoto,
     updateProfilePhoto,
+    updateUserProfile,
+    pinEnabled,
+    pinCode,
+    isAppLocked,
+    setPinCode,
+    disablePin,
+    verifyPin,
+    unlockApp,
+    lockApp,
     toggleSidebar,
     closeMobileSidebar,
     isAddExpenseOpen,

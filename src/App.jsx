@@ -21,6 +21,8 @@ import TransactionsPage from './components/TransactionsPage';
 import ToastContainer from './components/ToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
 import StatisticsPage from './components/StatisticsPage';
+import ProfilePage from './components/ProfilePage';
+import PinLockGate from './components/PinLockGate';
 import SwipeTabPager, { SWIPE_TAB_ORDER } from './components/SwipeTabPager';
 
 const REDIRECTS = [
@@ -123,6 +125,7 @@ function App() {
   return (
     <>
       <ToastContainer />
+      <PinLockGate />
       {isAddExpenseOpen && <AddExpense onClose={closeAddExpense} defaultCategory={addExpenseDefaultCategory} />}
 
       {isSwipeTabRoute && isLoggedIn ? (
@@ -182,6 +185,7 @@ function App() {
         <Route path="/split" element={renderPage('split-page-wrapper', 'split-main', <Split />)} />
         <Route path="/subscriptions" element={renderPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
         <Route path="/transactions" element={renderPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
+        <Route path="/profile" element={renderPage('profile-page-wrapper', 'profile-main', <ProfilePage />)} />
         <Route path="/statistics" element={<ProtectedRoute><StatisticsPage /></ProtectedRoute>} />
 
         {REDIRECTS.map(([from, to]) => (
