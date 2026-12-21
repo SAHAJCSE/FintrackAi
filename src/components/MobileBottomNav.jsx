@@ -1,17 +1,16 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutGrid,
+  Home,
   ArrowLeftRight,
-  Plus,
-  ScanLine,
+  Mic,
+  Sparkles,
   Menu,
   X,
-  Sparkles,
   HeartPulse,
   TrendingUp,
+  ScanLine,
   Zap,
-  Mic,
   Calendar,
   Waves,
   PiggyBank,
@@ -26,21 +25,21 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import LanguageSelector from './LanguageSelector';
+import VoiceTransactionModal from './VoiceTransactionModal';
 import { translate } from '../utils/i18n';
 
 const MORE_FEATURES = [
   { label: 'Categories', desc: 'Category-wise spending ring', page: 'statistics', path: '/statistics', icon: PieChart },
-  { label: 'AI Coach', desc: 'Smart tips & savings plan', page: 'aicoach', path: '/ai-coach', icon: Sparkles },
+  { label: 'Receipt Scanner', desc: 'Scan QR or OCR receipts', page: 'scanner', path: '/receipt-scanner', icon: ScanLine },
+  { label: 'Subscriptions', desc: 'Recurring bills tracker', page: 'subscriptions', path: '/subscriptions', icon: Repeat },
   { label: 'Health Score', desc: 'Financial wellness breakdown', page: 'health', path: '/health', icon: HeartPulse },
   { label: 'Budget Forecast', desc: 'Monthly limit predictions', page: 'budget', path: '/budget', icon: TrendingUp },
-  { label: 'Receipt Scanner', desc: 'Capture & log receipts', page: 'scanner', path: '/receipt-scanner', icon: ScanLine },
   { label: 'Instant Add', desc: 'Type expenses naturally', page: 'instant-add', path: '/instant-add', icon: Zap },
-  { label: 'Voice Finance', desc: 'Log with your voice', page: 'voice', path: '/voice-finance', icon: Mic },
+  { label: 'Voice Finance', desc: 'Speak to add transactions', page: 'voice', path: '/voice-finance', icon: Mic },
   { label: 'Activity Calendar', desc: 'No-spend streaks & heatmap', page: 'nospend', path: '/no-spend', icon: Calendar },
   { label: 'Money River', desc: 'Visualize income to spend', page: 'river', path: '/money-river', icon: Waves },
   { label: 'Money Jars', desc: 'Savings goals & targets', page: 'jars', path: '/jars', icon: PiggyBank },
   { label: 'Split Bills', desc: 'Share expenses with friends', page: 'split', path: '/split', icon: Users },
-  { label: 'Subscriptions', desc: 'Recurring bills tracker', page: 'subscriptions', path: '/subscriptions', icon: Repeat },
   { label: 'Preferences', desc: 'Goals, income & currency', page: 'onboarding', path: '/onboarding', icon: SlidersHorizontal },
 ];
 
@@ -49,7 +48,6 @@ export default function MobileBottomNav() {
     isLoggedIn,
     activePage,
     navigateTo,
-    openAddExpense,
     isAddExpenseOpen,
     isMoreDrawerOpen,
     setIsMoreDrawerOpen,
@@ -65,8 +63,13 @@ export default function MobileBottomNav() {
   } = useFinance();
 
   const fileInputRef = useRef(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
-  if (!isLoggedIn || ['home', 'login', 'register', 'onboarding', 'scanner', 'statistics'].includes(activePage) || isAddExpenseOpen) {
+  if (
+    !isLoggedIn ||
+    ['home', 'login', 'register', 'onboarding', 'scanner', 'statistics', 'aicoach'].includes(activePage) ||
+    isAddExpenseOpen
+  ) {
     return null;
   }
 
@@ -97,17 +100,20 @@ export default function MobileBottomNav() {
 
   const initials = currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U';
 
+  // Exact 5 icon-only items requested: Home, Transactions, Voice (middle), AI Coach, More
   const tabs = [
-    { id: 'dashboard', label: 'Home', icon: LayoutGrid, active: activePage === 'dashboard', onClick: () => go('dashboard', '/dashboard') },
-    { id: 'transactions', label: 'Activity', icon: ArrowLeftRight, active: activePage === 'transactions', onClick: () => go('transactions', '/transactions') },
-    { id: 'add', label: 'Add', icon: Plus, fab: true, onClick: () => { setIsMoreDrawerOpen(false); openAddExpense('Food'); } },
-    { id: 'scanner', label: 'Scan', icon: ScanLine, active: activePage === 'scanner', onClick: () => go('scanner', '/receipt-scanner') },
+    { id: 'dashboard', label: 'Home', icon: Home, active: activePage === 'dashboard', onClick: () => go('dashboard', '/dashboard') },
+    { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight, active: activePage === 'transactions', onClick: () => go('transactions', '/transactions') },
+    { id: 'voice', label: 'Voice Add', icon: Mic, fab: true, onClick: () => { setIsMoreDrawerOpen(false); setVoiceOpen(true); } },
+    { id: 'aicoach', label: 'AI Coach', icon: Sparkles, active: activePage === 'aicoach', onClick: () => go('aicoach', '/ai-coach') },
     { id: 'more', label: 'More', icon: Menu, active: isMoreDrawerOpen, onClick: () => { setIsSidebarOpenMobile(false); setIsMoreDrawerOpen((v) => !v); } },
   ];
 
   return (
     <>
-      {/* Liquid Glass Floating Rounded 5-Tab Bottom Bar */}
+      <VoiceTransactionModal open={voiceOpen} onClose={() => setVoiceOpen(false)} />
+
+      {/* Liquid Glass Floating Rounded Icon-Only Bottom Bar */}
       <nav className="lg-bottom-nav" aria-label="Main navigation">
         {tabs.map((tab) => {
           const IconComp = tab.icon;
@@ -118,9 +124,10 @@ export default function MobileBottomNav() {
                 type="button"
                 className="lg-nav-fab"
                 onClick={tab.onClick}
-                aria-label="Add Expense"
+                aria-label="Voice add transaction"
+                title="Voice add transaction"
               >
-                <IconComp size={22} strokeWidth={2.6} />
+                <IconComp size={22} strokeWidth={2.35} />
               </button>
             );
           }

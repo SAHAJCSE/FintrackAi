@@ -80,7 +80,7 @@ const MONTH_NAMES = [
 ];
 
 export default function StatisticsPage() {
-  const { transactions = [], onboarding, navigateTo } = useFinance();
+  const { transactions = [], onboarding, navigateTo, theme } = useFinance();
   const currency = onboarding?.currency || 'INR';
 
   const now = new Date();
@@ -284,7 +284,7 @@ export default function StatisticsPage() {
               cy={size / 2}
               r={radius}
               fill="none"
-              stroke="rgba(255,255,255,0.12)"
+              stroke={theme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)'}
               strokeWidth={stroke}
             />
           ) : (

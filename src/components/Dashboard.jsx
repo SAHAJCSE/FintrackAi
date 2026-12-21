@@ -5,13 +5,15 @@ import {
   ScanLine,
   ArrowDownLeft,
   ArrowUpRight,
-  ArrowUpDown,
+  Users,
   ChevronDown,
   Camera,
   PieChart,
+  Send,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
+import { parseNaturalLanguageTransaction } from './InstantAddBars';
 import { translate } from '../utils/i18n';
 
 function formatMoney(amount, currency = 'INR') {
@@ -72,6 +74,7 @@ function formatTxMetaTime(tx) {
 export default function Dashboard() {
   const {
     transactions = [],
+    addTransaction,
     financialSummary,
     currentUser,
     profilePhoto,
@@ -85,6 +88,28 @@ export default function Dashboard() {
 
   const fileInputRef = useRef(null);
   const [selectedMonth, setSelectedMonth] = useState('all');
+  const [instantText, setInstantText] = useState('');
+
+  const handleInstantSubmit = (e) => {
+    e.preventDefault();
+    const parsed = parseNaturalLanguageTransaction(instantText);
+    if (!parsed || !parsed.displayAmount || parsed.displayAmount <= 0) {
+      showToast('Enter an item and amount, e.g. Chai 40', 'error');
+      return;
+    }
+    if (parsed.hasFutureDate) {
+      showToast('Please use today or a past date.', 'error');
+      return;
+    }
+    addTransaction({
+      merchant: parsed.merchant || 'Expense',
+      amount: parsed.isIncome ? Math.abs(parsed.displayAmount) : -Math.abs(parsed.displayAmount),
+      category: parsed.category || 'Food',
+      date: parsed.date,
+    });
+    showToast(`Added ${parsed.merchant}`, 'success');
+    setInstantText('');
+  };
 
   const t = (text) => translate(text, language);
   const currency = onboarding?.currency || 'INR';
@@ -139,9 +164,9 @@ export default function Dashboard() {
       onClick: () => openAddExpense('Food'),
     },
     {
-      id: 'transfer',
-      label: t('Transfer'),
-      icon: ArrowUpDown,
+      id: 'split',
+      label: t('Split Bill'),
+      icon: Users,
       onClick: () => navigateTo('split', '/split'),
     },
   ];
@@ -206,6 +231,25 @@ export default function Dashboard() {
             format={{ style: 'currency', currency, maximumFractionDigits: 1 }}
           />
         </motion.button>
+
+        {/* Minimal Instant Add Bar */}
+        <form className="nd-instant-form" onSubmit={handleInstantSubmit}>
+          <input
+            type="text"
+            className="nd-instant-input"
+            placeholder="Instant Add"
+            value={instantText}
+            onChange={(e) => setInstantText(e.target.value)}
+            aria-label="Instant Add"
+          />
+          <button
+            type="submit"
+            className="nd-instant-send"
+            aria-label="Send instant transaction"
+          >
+            <Send size={17} strokeWidth={2.2} />
+          </button>
+        </form>
 
         {/* 3 Bright Green Circular Actions: Income, Expense, Transfer */}
         <div className="nd-actions-row">

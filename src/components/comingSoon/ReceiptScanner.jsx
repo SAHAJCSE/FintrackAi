@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import jsQR from 'jsqr';
+import { createWorker } from 'tesseract.js';
 import {
   X,
   Flashlight,
@@ -10,9 +12,35 @@ import {
   SwitchCamera,
   Camera,
   RefreshCw,
+  ScanText,
+  RotateCw,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
+import { buildOcrCanvases, parseReceiptOcrResult } from '../../utils/receiptParser';
+
+// Reuse a single Tesseract worker across scans with live progress callback & error recovery
+let cachedWorkerPromise = null;
+let activeOcrProgressCb = null;
+
+async function getOcrWorker(onProgress) {
+  activeOcrProgressCb = onProgress || null;
+  if (!cachedWorkerPromise) {
+    cachedWorkerPromise = createWorker('eng', 1, {
+      logger: (m) => {
+        if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+          activeOcrProgressCb?.(Math.round(m.progress * 100));
+        }
+      },
+    }).catch((err) => {
+      cachedWorkerPromise = null;
+      throw err;
+    });
+  }
+  return cachedWorkerPromise;
+}
 
 function parseQrPayload(raw = '') {
   const text = String(raw || '').trim();
@@ -32,8 +60,35 @@ function parseQrPayload(raw = '') {
       return { merchant: 'UPI Payment', amount: '', raw: text };
     }
   }
-
   return { merchant: text.slice(0, 48), amount: '', raw: text };
+}
+
+function mergeParsedResults(primary, secondary) {
+  if (!secondary) return primary;
+  if (!primary) return secondary;
+
+  const merchantRank = { high: 3, medium: 2, fallback: 1, low: 0 };
+  const amountRank = { high: 3, medium: 2, low: 1, none: 0 };
+
+  const pA = amountRank[primary.amountConfidence] || 0;
+  const sA = amountRank[secondary.amountConfidence] || 0;
+  const pickSecondaryAmount =
+    sA > pA || (sA === pA && (secondary.amountScore || 0) > (primary.amountScore || 0));
+
+  const pM = merchantRank[primary.merchantConfidence] || 0;
+  const sM = merchantRank[secondary.merchantConfidence] || 0;
+  const pickSecondaryMerchant = sM > pM;
+
+  return {
+    merchant: pickSecondaryMerchant ? secondary.merchant : primary.merchant,
+    merchantConfidence: pickSecondaryMerchant ? secondary.merchantConfidence : primary.merchantConfidence,
+    amount: pickSecondaryAmount ? secondary.amount : primary.amount,
+    amountConfidence: pickSecondaryAmount ? secondary.amountConfidence : primary.amountConfidence,
+    amountScore: pickSecondaryAmount ? secondary.amountScore : primary.amountScore,
+    date: primary.date || secondary.date,
+    category: pickSecondaryMerchant ? secondary.category : primary.category,
+    rawText: pickSecondaryAmount ? secondary.rawText : primary.rawText || secondary.rawText,
+  };
 }
 
 export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
@@ -48,8 +103,9 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
   const streamRef = useRef(null);
   const fileInputRef = useRef(null);
   const nativeCamInputRef = useRef(null);
-  const scanTimerRef = useRef(null);
+  const qrTimerRef = useRef(null);
   const mountedRef = useRef(true);
+  const lastImgRef = useRef(null);
 
   const [facingMode, setFacingMode] = useState('environment');
   const [torchOn, setTorchOn] = useState(false);
@@ -59,7 +115,12 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
-  const [detectedRaw, setDetectedRaw] = useState('');
+  const [rotationDeg, setRotationDeg] = useState(0);
+  const [scanModeLabel, setScanModeLabel] = useState('');
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [rawOcrText, setRawOcrText] = useState('');
+  const [showRawText, setShowRawText] = useState(false);
 
   const todayStr = getTodayDateString();
   const [form, setForm] = useState({
@@ -70,9 +131,9 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
   });
 
   const stopCamera = useCallback(() => {
-    if (scanTimerRef.current) {
-      clearInterval(scanTimerRef.current);
-      scanTimerRef.current = null;
+    if (qrTimerRef.current) {
+      clearInterval(qrTimerRef.current);
+      qrTimerRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => {
@@ -93,13 +154,46 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
     }
   }, []);
 
+  const startLiveQrLoop = useCallback(() => {
+    if (qrTimerRef.current) clearInterval(qrTimerRef.current);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    qrTimerRef.current = setInterval(() => {
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      const targetW = Math.min(480, video.videoWidth);
+      const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.drawImage(video, 0, 0, targetW, targetH);
+      const frame = ctx.getImageData(0, 0, targetW, targetH);
+      const code = jsQR(frame.data, targetW, targetH, { inversionAttempts: 'dontInvert' });
+      if (code?.data) {
+        const parsed = parseQrPayload(code.data);
+        if (parsed) {
+          clearInterval(qrTimerRef.current);
+          qrTimerRef.current = null;
+          setScanModeLabel('QR Code Detected');
+          setForm((prev) => ({
+            ...prev,
+            merchant: parsed.merchant,
+            amount: parsed.amount || prev.amount,
+          }));
+          setSheetOpen(true);
+          showToastRef.current?.('QR code detected!', 'success');
+        }
+      }
+    }, 260);
+  }, []);
+
   const startCamera = useCallback(async (mode = 'environment') => {
     stopCamera();
     if (!mountedRef.current) return;
     setCameraError('');
 
     if (!navigator?.mediaDevices?.getUserMedia) {
-      setCameraError('Live camera preview is blocked in this browser. Tap Open camera below to capture directly.');
+      setCameraError('Live camera preview is blocked in this browser. Tap Open camera below to scan a receipt or QR.');
       return;
     }
 
@@ -124,10 +218,7 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
         }
       }
 
-      if (!stream) {
-        throw lastErr || new Error('Camera unavailable');
-      }
-
+      if (!stream) throw lastErr || new Error('Camera unavailable');
       if (!mountedRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -143,50 +234,19 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
         await videoEl.play().catch(() => {});
       }
       setCameraReady(true);
-
-      // Native QR detection when browser supports BarcodeDetector
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-        try {
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          scanTimerRef.current = setInterval(async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return;
-            try {
-              const codes = await detector.detect(videoRef.current);
-              if (codes && codes.length > 0 && codes[0].rawValue) {
-                const parsed = parseQrPayload(codes[0].rawValue);
-                if (parsed) {
-                  clearInterval(scanTimerRef.current);
-                  scanTimerRef.current = null;
-                  setDetectedRaw(parsed.raw);
-                  setForm((prev) => ({
-                    ...prev,
-                    merchant: parsed.merchant,
-                    amount: parsed.amount || prev.amount,
-                  }));
-                  setSheetOpen(true);
-                  showToastRef.current?.('QR code detected!', 'success');
-                }
-              }
-            } catch {
-              // ignore transient frame errors
-            }
-          }, 420);
-        } catch {
-          // BarcodeDetector not available for qr_code
-        }
-      }
+      startLiveQrLoop();
     } catch (err) {
       if (!mountedRef.current) return;
       const name = err?.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-        setCameraError('Allow camera permission or tap Open camera below to snap a photo.');
+        setCameraError('Allow camera access or tap Open camera below to snap a receipt.');
       } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        setCameraError('No camera detected on this device. Upload an image instead.');
+        setCameraError('No camera detected. Upload a receipt or QR image instead.');
       } else {
         setCameraError('Could not start live preview. Tap Open camera below to continue.');
       }
     }
-  }, [stopCamera]);
+  }, [startLiveQrLoop, stopCamera]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -197,9 +257,160 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
     };
   }, [facingMode, startCamera, stopCamera]);
 
+  const runQrAndOcrOnImage = useCallback(async (imgEl, rot = 0) => {
+    lastImgRef.current = imgEl;
+    setRawOcrText('');
+    setShowRawText(false);
+
+    // 1. Instant QR decode first (< 50ms) when unrotated
+    if (rot === 0) {
+      try {
+        const qCanvas = document.createElement('canvas');
+        const maxQ = 800;
+        const qScale = imgEl.naturalWidth > maxQ ? maxQ / imgEl.naturalWidth : 1;
+        qCanvas.width = Math.max(1, Math.round(imgEl.naturalWidth * qScale));
+        qCanvas.height = Math.max(1, Math.round(imgEl.naturalHeight * qScale));
+        const qCtx = qCanvas.getContext('2d', { willReadFrequently: true });
+        qCtx.drawImage(imgEl, 0, 0, qCanvas.width, qCanvas.height);
+        const qData = qCtx.getImageData(0, 0, qCanvas.width, qCanvas.height);
+        const qr = jsQR(qData.data, qCanvas.width, qCanvas.height);
+        if (qr?.data) {
+          const parsed = parseQrPayload(qr.data);
+          if (parsed) {
+            setScanModeLabel('QR Code Detected');
+            setForm((prev) => ({
+              ...prev,
+              merchant: parsed.merchant,
+              amount: parsed.amount || prev.amount,
+            }));
+            showToastRef.current?.('QR code decoded!', 'success');
+            return;
+          }
+        }
+      } catch {
+        // Fall through to OCR
+      }
+    }
+
+    // 2. Two-pass receipt & payment-slip OCR
+    setOcrLoading(true);
+    setOcrProgress(8);
+    setScanModeLabel('Enhancing receipt…');
+    try {
+      const { adaptiveCanvas, grayCanvas, isDarkImage } = buildOcrCanvases(imgEl, rot);
+      const worker = await getOcrWorker((pct) => {
+        if (mountedRef.current) setOcrProgress((prev) => Math.max(prev, Math.min(95, pct)));
+      });
+
+      const ocrOutputOpts = { text: true, blocks: true };
+
+      // Pass 1: Adaptive-thresholded single block (best for thermal coffee receipts w/ shadows)
+      setScanModeLabel('Reading receipt text…');
+      await worker.setParameters({
+        tessedit_pageseg_mode: isDarkImage ? '3' : '6',
+        preserve_interword_spaces: '1',
+      });
+      const firstCanvas = isDarkImage ? grayCanvas : adaptiveCanvas;
+      const firstResult = await worker.recognize(firstCanvas, {}, ocrOutputOpts);
+      let best = parseReceiptOcrResult(firstResult?.data || {}, todayStr);
+
+      // Pass 2: Grayscale AUTO pass if total wasn't confidently found or merchant was only a fallback
+      const needsSecondPass =
+        best.amountConfidence !== 'high' ||
+        best.merchantConfidence === 'low' ||
+        best.merchantConfidence === 'fallback';
+
+      if (needsSecondPass && mountedRef.current) {
+        setScanModeLabel('Double-checking total…');
+        setOcrProgress(55);
+        await worker.setParameters({
+          tessedit_pageseg_mode: isDarkImage ? '6' : '3',
+          preserve_interword_spaces: '1',
+        });
+        const secondCanvas = isDarkImage ? adaptiveCanvas : grayCanvas;
+        const secondResult = await worker.recognize(secondCanvas, {}, ocrOutputOpts);
+        const secondParsed = parseReceiptOcrResult(secondResult?.data || {}, todayStr);
+        best = mergeParsedResults(best, secondParsed);
+      }
+
+      if (mountedRef.current) {
+        setRawOcrText(best.rawText || '');
+        setForm({
+          merchant: best.merchant || 'Receipt',
+          amount: best.amount || '',
+          category: best.category || 'Food',
+          date: best.date || todayStr,
+        });
+        setScanModeLabel(
+          best.amount ? 'Receipt Scanned' : 'Confirm Amount'
+        );
+        setOcrProgress(100);
+        if (best.amount) {
+          showToastRef.current?.(`Found ${best.merchant} · ${best.amount}`, 'success');
+        } else {
+          showToastRef.current?.(`Noted "${best.merchant}" — please confirm the total.`, 'info');
+        }
+      }
+    } catch {
+      if (mountedRef.current) {
+        setScanModeLabel('Enter Receipt Details');
+        showToastRef.current?.('OCR engine could not read this image. Please enter details.', 'info');
+      }
+    } finally {
+      if (mountedRef.current) setOcrLoading(false);
+    }
+  }, [todayStr]);
+
+  const handleCaptureShutter = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) {
+      nativeCamInputRef.current?.click();
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    setRotationDeg(0);
+    setPreviewUrl(dataUrl);
+    setForm({ merchant: '', amount: '', category: 'Food', date: todayStr });
+    setSheetOpen(true);
+
+    const img = new Image();
+    img.onload = () => runQrAndOcrOnImage(img, 0);
+    img.src = dataUrl;
+  };
+
+  const processSelectedFile = (file) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setRotationDeg(0);
+    setPreviewUrl(url);
+    setForm({ merchant: '', amount: '', category: 'Food', date: todayStr });
+    setSheetOpen(true);
+
+    const img = new Image();
+    img.onload = () => runQrAndOcrOnImage(img, 0);
+    img.src = url;
+  };
+
+  const handleRotateAndRescan = () => {
+    const img = lastImgRef.current;
+    if (!img || ocrLoading) return;
+    const nextRot = (rotationDeg + 90) % 360;
+    setRotationDeg(nextRot);
+    runQrAndOcrOnImage(img, nextRot);
+  };
+
+  const handleRescan = () => {
+    const img = lastImgRef.current;
+    if (!img || ocrLoading) return;
+    runQrAndOcrOnImage(img, rotationDeg);
+  };
+
   const handleToggleTorch = async () => {
-    const stream = streamRef.current;
-    const track = stream?.getVideoTracks?.()[0];
+    const track = streamRef.current?.getVideoTracks?.()[0];
     if (!track) {
       setTorchOn((v) => !v);
       return;
@@ -219,61 +430,19 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
     }
   };
 
-  const handleFlipCamera = () => {
-    setMenuOpen(false);
-    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
-  };
-
-  const processSelectedFile = (file) => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    setDetectedRaw('');
-    setForm({
-      merchant: '',
-      amount: '',
-      category: 'Food',
-      date: todayStr,
-    });
-    setSheetOpen(true);
-
-    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
-      const img = new Image();
-      img.onload = async () => {
-        try {
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          const codes = await detector.detect(img);
-          if (codes && codes.length > 0 && codes[0].rawValue) {
-            const parsed = parseQrPayload(codes[0].rawValue);
-            if (parsed) {
-              setDetectedRaw(parsed.raw);
-              setForm((prev) => ({
-                ...prev,
-                merchant: parsed.merchant,
-                amount: parsed.amount || prev.amount,
-              }));
-              showToastRef.current?.('QR code found in image!', 'success');
-            }
-          }
-        } catch {
-          // ignore
-        }
-      };
-      img.src = url;
-    }
-  };
-
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    processSelectedFile(file);
-  };
-
   const handleDismissSheet = () => {
     setSheetOpen(false);
     setPreviewUrl('');
-    setDetectedRaw('');
+    setRotationDeg(0);
+    setScanModeLabel('');
+    setOcrLoading(false);
+    setOcrProgress(0);
+    setRawOcrText('');
+    setShowRawText(false);
+    lastImgRef.current = null;
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (nativeCamInputRef.current) nativeCamInputRef.current.value = '';
+    if (cameraReady) startLiveQrLoop();
   };
 
   const handleSave = (e) => {
@@ -283,7 +452,7 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
       showToastRef.current?.(merchantCheck.error, 'error');
       return;
     }
-    const cleanedAmount = String(form.amount || '').replace(/[₹,\s]/g, '');
+    const cleanedAmount = String(form.amount || '').replace(/[₹$€£,\s]/g, '');
     const amountCheck = validateAmount(cleanedAmount, 'Amount');
     if (!amountCheck.valid) {
       showToastRef.current?.(amountCheck.error, 'error');
@@ -308,8 +477,7 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
   };
 
   return (
-    <div className="gscan-root" role="dialog" aria-label="QR and receipt camera scanner">
-      {/* Live Camera Feed */}
+    <div className="gscan-root" role="dialog" aria-label="QR and receipt OCR camera scanner">
       <video
         ref={videoRef}
         className={`gscan-video ${facingMode === 'user' ? 'is-mirrored' : ''}`}
@@ -321,7 +489,6 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
       {!cameraReady && <div className="gscan-video-fallback" aria-hidden="true" />}
       <div className="gscan-mask-layer" aria-hidden="true" />
 
-      {/* Top Floating Bar */}
       <header className="gscan-topbar">
         <button
           type="button"
@@ -343,11 +510,7 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
             aria-label="Toggle flashlight"
             title="Flashlight"
           >
-            {torchOn ? (
-              <FlashlightOff size={20} strokeWidth={2.1} />
-            ) : (
-              <Flashlight size={20} strokeWidth={2.1} />
-            )}
+            {torchOn ? <FlashlightOff size={20} strokeWidth={2.1} /> : <Flashlight size={20} strokeWidth={2.1} />}
           </button>
 
           <button
@@ -355,7 +518,7 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
             className="gscan-icon-btn"
             onClick={() => {
               setPreviewUrl('');
-              setDetectedRaw('');
+              setScanModeLabel('Enter Payment Details');
               setSheetOpen(true);
             }}
             aria-label="Enter payment manually"
@@ -373,7 +536,6 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
             >
               <MoreVertical size={21} strokeWidth={2.1} />
             </button>
-
             <AnimatePresence>
               {menuOpen && (
                 <motion.div
@@ -383,7 +545,13 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.15 }}
                 >
-                  <button type="button" onClick={handleFlipCamera}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+                    }}
+                  >
                     <SwitchCamera size={16} />
                     <span>Flip camera</span>
                   </button>
@@ -414,7 +582,6 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
         </div>
       </header>
 
-      {/* Center Viewfinder Cutout */}
       <div className="gscan-center-stage">
         <div className="gscan-frame-wrap">
           <div className="gscan-cutout">
@@ -449,47 +616,50 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
           <span className="gscan-corner gscan-br" aria-hidden="true" />
         </div>
 
-        {/* Hidden native device camera capture fallback (works in sandboxed iframes on mobile) */}
         <input
           ref={nativeCamInputRef}
           type="file"
           accept="image/*"
           capture="environment"
-          onChange={handleFileChange}
+          onChange={(e) => processSelectedFile(e.target.files?.[0])}
           style={{ display: 'none' }}
         />
 
-        {/* Hidden gallery picker */}
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
-          onChange={handleFileChange}
+          onChange={(e) => processSelectedFile(e.target.files?.[0])}
           style={{ display: 'none' }}
         />
 
-        <button
-          type="button"
-          className="gscan-gallery-pill"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <ImageIcon size={18} strokeWidth={2.1} />
-          <span>Upload from gallery</span>
-        </button>
+        <div className="ocr-action-pills">
+          <button
+            type="button"
+            className="gscan-gallery-pill"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImageIcon size={18} strokeWidth={2.1} />
+            <span>Upload from gallery</span>
+          </button>
+          <button
+            type="button"
+            className="ocr-shutter-pill"
+            onClick={handleCaptureShutter}
+            aria-label="Scan receipt with OCR"
+            title="Scan receipt with OCR"
+          >
+            <ScanText size={19} strokeWidth={2.2} />
+          </button>
+        </div>
       </div>
 
-      {/* Bottom Dark Rounded Sheet */}
-      <button
-        type="button"
-        className="gscan-bottom-sheet"
-        onClick={() => setSheetOpen(true)}
-      >
+      <button type="button" className="gscan-bottom-sheet" onClick={handleCaptureShutter}>
         <span className="gscan-handle" aria-hidden="true" />
-        <span className="gscan-sheet-title">Scan any QR code to pay</span>
-        <span className="gscan-sheet-sub">Google Pay • PhonePe • PayTM • UPI</span>
+        <span className="gscan-sheet-title">Scan any QR or receipt</span>
+        <span className="gscan-sheet-sub">Fast QR + OCR • Google Pay • PhonePe • PayTM • UPI</span>
       </button>
 
-      {/* Expense Entry Bottom Sheet */}
       <AnimatePresence>
         {sheetOpen && (
           <>
@@ -511,11 +681,11 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
               <div className="gscan-handle" aria-hidden="true" />
               <div className="gscan-entry-head">
                 <div>
-                  <h2>{detectedRaw ? 'QR Code Detected' : 'Log Scanned Expense'}</h2>
+                  <h2>{scanModeLabel || 'Log Scanned Expense'}</h2>
                   <p>
-                    {detectedRaw
-                      ? 'Confirm details to save this payment.'
-                      : 'Enter merchant and amount from your receipt or QR.'}
+                    {ocrLoading
+                      ? `Scanning text quickly (${ocrProgress}%)…`
+                      : 'Review extracted details and tap Save.'}
                   </p>
                 </div>
                 <button
@@ -528,9 +698,55 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
                 </button>
               </div>
 
+              {ocrLoading && (
+                <div className="ocr-progress-track">
+                  <div className="ocr-progress-fill" style={{ width: `${ocrProgress}%` }} />
+                </div>
+              )}
+
               {previewUrl && (
                 <div className="gscan-preview-strip">
-                  <img src={previewUrl} alt="Selected receipt or QR" />
+                  <img
+                    src={previewUrl}
+                    alt="Captured receipt or QR"
+                    style={{ transform: rotationDeg ? `rotate(${rotationDeg}deg)` : undefined }}
+                  />
+                  {!ocrLoading && (
+                    <div className="gscan-preview-tools">
+                      <button
+                        type="button"
+                        onClick={handleRotateAndRescan}
+                        title="Rotate 90° and re-scan"
+                        aria-label="Rotate 90 degrees and re-scan"
+                      >
+                        <RotateCw size={14} />
+                        <span>Rotate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRescan}
+                        title="Re-scan receipt"
+                        aria-label="Re-scan receipt"
+                      >
+                        <RefreshCw size={14} />
+                        <span>Re-scan</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!ocrLoading && rawOcrText && (
+                <div className="gscan-raw-wrap">
+                  <button
+                    type="button"
+                    className="gscan-raw-toggle"
+                    onClick={() => setShowRawText((v) => !v)}
+                  >
+                    <span>Scanned text</span>
+                    {showRawText ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                  {showRawText && <pre className="gscan-raw-pre">{rawOcrText}</pre>}
                 </div>
               )}
 
@@ -589,8 +805,8 @@ export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
                 </label>
               </div>
 
-              <button type="submit" className="gscan-save-btn">
-                Save Expense
+              <button type="submit" className="gscan-save-btn" disabled={ocrLoading}>
+                {ocrLoading ? 'Scanning…' : 'Save Expense'}
               </button>
             </motion.form>
           </>
