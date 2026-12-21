@@ -470,6 +470,7 @@ export function FinanceProvider({ children }) {
     if (path === '/instant-add' || path === '/instant' || path === '/instant-bar') return 'instant-add';
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
+    if (path === '/statistics' || path === '/stats' || path === '/categories') return 'statistics';
     if (path === '/dashboard') return 'dashboard';
     if (path === '/login') return 'login';
     if (path === '/register') return 'register';
@@ -489,6 +490,7 @@ export function FinanceProvider({ children }) {
       budget: '/budget',
       aicoach: '/ai-coach',
       scanner: '/receipt-scanner',
+      statistics: '/statistics',
       voice: '/voice-finance',
       nospend: '/no-spend',
       river: '/money-river',
@@ -1020,6 +1022,7 @@ export function FinanceProvider({ children }) {
       budget: '/budget',
       aicoach: '/ai-coach',
       scanner: '/receipt-scanner',
+      statistics: '/statistics',
       voice: '/voice-finance',
       nospend: '/no-spend',
       river: '/money-river',

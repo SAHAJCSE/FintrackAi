@@ -14,12 +14,12 @@ function AddExpense({ onClose, defaultCategory }) {
   const close = onClose || finance.closeAddExpense;
   const today = getTodayDateString();
 
-  // Keep all form fields in one simple state object
+  const initialCat = defaultCategory || finance.addExpenseDefaultCategory || 'Food';
   const [form, setForm] = useState({
-    type: 'debit', // 'debit' = Expense, 'credit' = Income
+    type: initialCat === 'Income' ? 'credit' : 'debit', // 'debit' = Expense, 'credit' = Income
     merchant: '',
     amount: '',
-    category: defaultCategory || finance.addExpenseDefaultCategory || 'Food',
+    category: initialCat === 'Income' ? 'Food' : initialCat,
     date: today,
   });
 

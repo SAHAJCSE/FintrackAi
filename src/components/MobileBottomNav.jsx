@@ -22,12 +22,14 @@ import {
   Sun,
   Moon,
   Camera,
+  PieChart,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import LanguageSelector from './LanguageSelector';
 import { translate } from '../utils/i18n';
 
 const MORE_FEATURES = [
+  { label: 'Categories', desc: 'Category-wise spending ring', page: 'statistics', path: '/statistics', icon: PieChart },
   { label: 'AI Coach', desc: 'Smart tips & savings plan', page: 'aicoach', path: '/ai-coach', icon: Sparkles },
   { label: 'Health Score', desc: 'Financial wellness breakdown', page: 'health', path: '/health', icon: HeartPulse },
   { label: 'Budget Forecast', desc: 'Monthly limit predictions', page: 'budget', path: '/budget', icon: TrendingUp },
@@ -64,7 +66,7 @@ export default function MobileBottomNav() {
 
   const fileInputRef = useRef(null);
 
-  if (!isLoggedIn || ['home', 'login', 'register', 'onboarding'].includes(activePage) || isAddExpenseOpen) {
+  if (!isLoggedIn || ['home', 'login', 'register', 'onboarding', 'scanner', 'statistics'].includes(activePage) || isAddExpenseOpen) {
     return null;
   }
 
@@ -129,6 +131,8 @@ export default function MobileBottomNav() {
               type="button"
               className={`lg-nav-tab ${tab.active ? 'is-active' : ''}`}
               onClick={tab.onClick}
+              aria-label={t(tab.label)}
+              title={t(tab.label)}
               aria-current={tab.active ? 'page' : undefined}
             >
               {tab.active && (
@@ -139,8 +143,7 @@ export default function MobileBottomNav() {
                 />
               )}
               <span className="lg-nav-tab-inner">
-                <IconComp size={19} strokeWidth={tab.active ? 2.3 : 1.9} />
-                <span className="lg-nav-label">{t(tab.label)}</span>
+                <IconComp size={21} strokeWidth={tab.active ? 2.35 : 1.95} />
               </span>
             </button>
           );

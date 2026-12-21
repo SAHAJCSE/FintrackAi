@@ -2,27 +2,12 @@ import React from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { translate } from '../../utils/i18n';
 
-function VoiceFinancePage({ onBackToDashboard, onToggleSidebar }) {
+function VoiceFinancePage({ onBackToDashboard }) {
   const { language } = useFinance();
   const t = (text) => translate(text, language);
 
   return (
     <section className="voice-finance-content">
-      <div className="view-header-bar">
-        <button
-          type="button"
-          className="sidebar-toggle-btn"
-          onClick={onToggleSidebar}
-          title={t('Toggle Sidebar Menu')}
-          aria-label={t('Toggle Sidebar Menu')}
-        >
-          ☰
-        </button>
-        <button type="button" className="btn-primary" onClick={onBackToDashboard}>
-          {t('Back to Dashboard')}
-        </button>
-      </div>
-
       <div className="voice-finance-card">
         <div className="voice-finance-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

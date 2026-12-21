@@ -1,44 +1,78 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import NumberFlow from '@number-flow/react';
 import {
-  Plus,
   ScanLine,
-  Zap,
-  Sparkles,
-  PiggyBank,
-  Users,
-  Repeat,
-  LayoutGrid,
-  ArrowUpRight,
   ArrowDownLeft,
-  ChevronRight,
+  ArrowUpRight,
+  ArrowUpDown,
+  ChevronDown,
   Camera,
+  PieChart,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import Panel from './Panel';
-import ListRow from './ListRow';
-import InstantAddBars from './InstantAddBars';
-import StockSuggestionsPanel from './StockSuggestionsPanel';
-import BudgetPrediction from './BudgetPrediction';
-import LatestTransactions from './LatestTransactions';
-import {
-  HealthRingChart,
-  CashflowAreaChart,
-  SpendingCapsuleBars,
-} from './AppleCharts';
+import CategoryIcon, { getCategoryColor } from './CategoryIcon';
 import { translate } from '../utils/i18n';
+
+function formatMoney(amount, currency = 'INR') {
+  const num = Number(amount) || 0;
+  const abs = Math.abs(num);
+  const sign = num > 0 ? '+' : num < 0 ? '-' : '';
+  try {
+    const formatted = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: abs % 1 === 0 ? 0 : 2,
+    }).format(abs);
+    return `${sign}${formatted}`;
+  } catch {
+    return `${sign}${abs.toLocaleString('en-IN')}`;
+  }
+}
+
+function getMonthKey(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthLabel(key) {
+  if (key === 'all') return 'All months';
+  const [y, m] = key.split('-');
+  const d = new Date(Number(y), Number(m) - 1, 1);
+  if (Number.isNaN(d.getTime())) return key;
+  return d.toLocaleDateString('en-US', { month: 'long' });
+}
+
+function formatTxMetaTime(tx) {
+  if (tx?.time) return String(tx.time);
+  const d = tx?.date ? new Date(tx.date) : null;
+  const today = new Date();
+  const isToday =
+    d &&
+    !Number.isNaN(d.getTime()) &&
+    d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate();
+
+  if (isToday) {
+    const numId = Number(tx?.id);
+    if (Number.isFinite(numId) && numId > 1600000000000 && numId < 4102444800000) {
+      return new Date(numId).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+    return 'Today';
+  }
+  if (d && !Number.isNaN(d.getTime())) {
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+  return tx?.date || '';
+}
 
 export default function Dashboard() {
   const {
-    transactions,
-    addTransaction,
+    transactions = [],
     financialSummary,
-    spendingCategories,
-    subscriptions,
-    isDemoSubscriptions,
-    insights,
-    removeSubscription,
     currentUser,
     profilePhoto,
     updateProfilePhoto,
@@ -46,20 +80,16 @@ export default function Dashboard() {
     language,
     navigateTo,
     openAddExpense,
-    setIsMoreDrawerOpen,
     showToast,
   } = useFinance();
 
   const fileInputRef = useRef(null);
+  const [selectedMonth, setSelectedMonth] = useState('all');
+
   const t = (text) => translate(text, language);
   const currency = onboarding?.currency || 'INR';
-  const hasTx = transactions.length > 0;
   const firstName = currentUser?.name?.split(' ')[0] || 'there';
   const initials = currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U';
-
-  const hour = new Date().getHours();
-  const greeting =
-    hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   const handleAvatarUpload = (e) => {
     const file = e.target.files?.[0];
@@ -78,229 +108,224 @@ export default function Dashboard() {
     reader.readAsDataURL(file);
   };
 
-  const quickActions = [
-    { id: 'add', label: 'Add Expense', icon: Plus, primary: true, onClick: () => openAddExpense('Food') },
-    { id: 'scan', label: 'Scan Receipt', icon: ScanLine, onClick: () => navigateTo('scanner', '/receipt-scanner') },
-    { id: 'instant', label: 'Instant Add', icon: Zap, onClick: () => navigateTo('instant-add', '/instant-add') },
-    { id: 'coach', label: 'AI Coach', icon: Sparkles, onClick: () => navigateTo('aicoach', '/ai-coach') },
-    { id: 'jars', label: 'Money Jars', icon: PiggyBank, onClick: () => navigateTo('jars', '/jars') },
-    { id: 'split', label: 'Split Bills', icon: Users, onClick: () => navigateTo('split', '/split') },
-    { id: 'subs', label: 'Subscriptions', icon: Repeat, onClick: () => navigateTo('subscriptions', '/subscriptions') },
-    { id: 'more', label: 'More', icon: LayoutGrid, onClick: () => setIsMoreDrawerOpen(true) },
+  const monthOptions = useMemo(() => {
+    const keys = new Set();
+    transactions.forEach((tx) => {
+      const k = getMonthKey(tx.date);
+      if (k) keys.add(k);
+    });
+    const sorted = Array.from(keys).sort((a, b) => b.localeCompare(a));
+    return ['all', ...sorted];
+  }, [transactions]);
+
+  const filteredTransactions = useMemo(() => {
+    if (selectedMonth === 'all') return transactions;
+    return transactions.filter((tx) => getMonthKey(tx.date) === selectedMonth);
+  }, [transactions, selectedMonth]);
+
+  const visibleTransactions = filteredTransactions.slice(0, 8);
+
+  const actions = [
+    {
+      id: 'income',
+      label: t('Income'),
+      icon: ArrowDownLeft,
+      onClick: () => openAddExpense('Income'),
+    },
+    {
+      id: 'expense',
+      label: t('Expense'),
+      icon: ArrowUpRight,
+      onClick: () => openAddExpense('Food'),
+    },
+    {
+      id: 'transfer',
+      label: t('Transfer'),
+      icon: ArrowUpDown,
+      onClick: () => navigateTo('split', '/split'),
+    },
   ];
 
   return (
-    <div className="ap-dash">
-      {/* Top Bar with Profile Picture on Top-Left */}
-      <header className="ap-dash-header">
-        <div className="ap-dash-user-left">
-          <button
-            type="button"
-            className="ap-top-avatar"
-            onClick={() => fileInputRef.current?.click()}
-            title="Tap to change profile photo"
-            aria-label="Profile photo"
-          >
-            {profilePhoto ? (
-              <img src={profilePhoto} alt={firstName} />
-            ) : (
-              <span>{initials}</span>
-            )}
-            <span className="ap-top-avatar-dot" aria-hidden="true">
-              <Camera size={9} />
-            </span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleAvatarUpload}
-            style={{ display: 'none' }}
-          />
-          <div>
-            <p className="ap-greeting-kicker">{t(greeting)}</p>
-            <h1 className="ap-greeting-title">{firstName}</h1>
+    <div className="nd-shell">
+      {/* Top Hero Zone */}
+      <section className="nd-hero">
+        <header className="nd-header">
+          <div className="nd-user">
+            <button
+              type="button"
+              className="nd-avatar"
+              onClick={() => fileInputRef.current?.click()}
+              title="Tap to change profile photo"
+              aria-label="Profile photo"
+            >
+              {profilePhoto ? (
+                <img src={profilePhoto} alt={firstName} />
+              ) : (
+                <span>{initials}</span>
+              )}
+              <span className="nd-avatar-dot" aria-hidden="true">
+                <Camera size={9} />
+              </span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarUpload}
+              style={{ display: 'none' }}
+            />
+            <div className="nd-greeting">
+              <h1 className="nd-name">Hey, {firstName}</h1>
+              <p className="nd-sub">{t('Welcome back')}</p>
+            </div>
           </div>
-        </div>
 
-        <div className="ap-header-btns">
           <button
             type="button"
-            className="ap-icon-pill"
+            className="nd-scan-btn"
             onClick={() => navigateTo('scanner', '/receipt-scanner')}
-            title="Scan Receipt"
-            aria-label="Scan Receipt"
+            aria-label="Scan QR or receipt"
+            title="Scan"
           >
-            <ScanLine size={18} strokeWidth={2.1} />
+            <ScanLine size={24} strokeWidth={1.9} />
           </button>
-          <button
-            type="button"
-            className="ap-add-pill"
-            onClick={() => openAddExpense('Food')}
-          >
-            <Plus size={17} strokeWidth={2.6} />
-            <span>{t('Add')}</span>
-          </button>
-        </div>
-      </header>
+        </header>
 
-      {/* Hero Row: Apple Wallet Balance Card + Health Score Activity Ring */}
-      <div className="ap-hero-grid">
-        <motion.section
-          className="ap-balance-card"
-          initial={{ opacity: 0, y: 12 }}
+        {/* Big Centered Balance */}
+        <motion.button
+          type="button"
+          className={`nd-balance-btn ${financialSummary.totalBalance < 0 ? 'is-neg' : ''}`}
+          onClick={() => navigateTo('transactions', '/transactions')}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="ap-balance-top">
-            <span className="ap-card-kicker">{t('Total balance')}</span>
-            <button
-              type="button"
-              className="ap-balance-link"
-              onClick={() => navigateTo('transactions', '/transactions')}
-            >
-              History <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div className={`ap-balance-amount ${financialSummary.totalBalance < 0 ? 'is-neg' : ''}`}>
-            <NumberFlow
-              value={financialSummary.totalBalance}
-              format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-            />
-          </div>
-
-          <div className="ap-inout-row">
-            <div className="ap-inout-pill is-in">
-              <span className="ap-inout-icon" aria-hidden="true">
-                <ArrowDownLeft size={15} strokeWidth={2.6} />
-              </span>
-              <div>
-                <span className="ap-inout-label">{t('Money in')}</span>
-                <span className="ap-inout-val">
-                  <NumberFlow
-                    value={financialSummary.totalIncome}
-                    format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-                  />
-                </span>
-              </div>
-            </div>
-
-            <div className="ap-inout-pill is-out">
-              <span className="ap-inout-icon" aria-hidden="true">
-                <ArrowUpRight size={15} strokeWidth={2.6} />
-              </span>
-              <div>
-                <span className="ap-inout-label">{t('Money out')}</span>
-                <span className="ap-inout-val">
-                  <NumberFlow
-                    value={financialSummary.totalExpenses}
-                    format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-                  />
-                </span>
-              </div>
-            </div>
-          </div>
-        </motion.section>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <HealthRingChart
-            score={financialSummary.healthScore}
-            hasData={hasTx}
-            savingsRate={financialSummary.savingsRate}
-            onClick={() => navigateTo('health', '/health')}
+          <NumberFlow
+            value={financialSummary.totalBalance}
+            format={{ style: 'currency', currency, maximumFractionDigits: 1 }}
           />
-        </motion.div>
-      </div>
+        </motion.button>
 
-      {/* Quick Access Feature Buttons (Scan Receipt, Add Expense, AI Coach, Jars, etc.) */}
-      <section className="ap-quick-grid" aria-label="Quick feature access">
-        {quickActions.map((act) => {
-          const IconComp = act.icon;
-          return (
-            <motion.button
-              key={act.id}
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              className={`ap-quick-btn ${act.primary ? 'is-primary' : ''}`}
-              onClick={act.onClick}
-            >
-              <span className="ap-quick-icon">
-                <IconComp size={18} strokeWidth={2.15} />
-              </span>
-              <span className="ap-quick-label">{t(act.label)}</span>
-            </motion.button>
-          );
-        })}
+        {/* 3 Bright Green Circular Actions: Income, Expense, Transfer */}
+        <div className="nd-actions-row">
+          {actions.map((act) => {
+            const IconComp = act.icon;
+            return (
+              <motion.button
+                key={act.id}
+                type="button"
+                className="nd-action-item"
+                whileTap={{ scale: 0.93 }}
+                onClick={act.onClick}
+              >
+                <span className="nd-action-circle">
+                  <IconComp size={24} strokeWidth={2} />
+                </span>
+                <span className="nd-action-label">{act.label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {/* Clean Icon + Name Button for Category-Wise Spending */}
+        <button
+          type="button"
+          className="nd-cat-launch-btn"
+          onClick={() => navigateTo('statistics', '/statistics')}
+        >
+          <PieChart size={16} strokeWidth={2.2} />
+          <span>Categories</span>
+        </button>
       </section>
 
-      {/* Instant Natural Language Add */}
-      <div className="ap-instant-wrap">
-        <InstantAddBars onAddTransaction={addTransaction} />
-      </div>
+      {/* Soft Rounded Bottom Sheet Surface */}
+      <section className="nd-sheet">
+        <span className="nd-sheet-handle" aria-hidden="true" />
 
-      {/* Apple-Style Animated Charts Row */}
-      <div className="ap-charts-grid">
-        <CashflowAreaChart transactions={transactions} currency={currency} />
-        <SpendingCapsuleBars
-          categories={spendingCategories}
-          currency={currency}
-          onSelectCategory={() => navigateTo('transactions', '/transactions')}
-        />
-      </div>
+        <div className="nd-sheet-head">
+          <h2 className="nd-sheet-title">{t('Transactions')}</h2>
 
-      {/* Remaining Insights, Forecast, Subscriptions, Stocks & Transactions */}
-      <div className="ap-lower-grid">
-        <div className="ap-lower-left">
-          <Panel title={t('AI spending insights')}>
-            <ul className="insights-list">
-              {insights.map((text) => (
-                <li key={text} className="insight-item">
-                  <span className="insight-bullet" />
-                  <span>{text}</span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
-          <div className="two-cards-row">
-            <Panel title={t('Budget prediction')}>
-              <BudgetPrediction transactions={transactions} />
-            </Panel>
-            <Panel
-              title={t('Detected subscriptions')}
-              badge={isDemoSubscriptions ? 'Demo data' : undefined}
-              action={t('Show more')}
-              onAction={() => navigateTo('subscriptions', '/subscriptions')}
+          <div className="nd-month-select-wrap">
+            <select
+              className="nd-month-select"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              aria-label="Filter transactions by month"
             >
-              <div className="list-container">
-                {!subscriptions.length ? (
-                  <p className="panel-footer-note" style={{ marginTop: 0 }}>
-                    No subscriptions added yet.
-                  </p>
-                ) : (
-                  subscriptions.slice(0, 5).map((item) => (
-                    <ListRow
-                      key={item.id || item.name}
-                      {...item}
-                      onDelete={() => removeSubscription(item.id || item.name)}
-                    />
-                  ))
-                )}
-              </div>
-            </Panel>
+              {monthOptions.map((key) => (
+                <option key={key} value={key}>
+                  {formatMonthLabel(key)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={15} className="nd-month-caret" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="ap-lower-right">
-          <StockSuggestionsPanel />
-          <LatestTransactions transactions={transactions} />
-        </div>
-      </div>
+        {/* White Rounded Transaction Cards */}
+        {visibleTransactions.length === 0 ? (
+          <div className="nd-tx-empty">
+            <p>
+              {transactions.length === 0
+                ? 'No transactions yet. Tap Income or Expense above to get started.'
+                : 'No transactions in this month.'}
+            </p>
+          </div>
+        ) : (
+          <div className="nd-tx-list">
+            {visibleTransactions.map((tx) => {
+              const isIncome = Number(tx.amount) > 0;
+              const catLabel = isIncome ? 'Received' : tx.category || 'Expense';
+              const color = getCategoryColor(isIncome ? 'Income' : tx.category);
+              const metaTime = formatTxMetaTime(tx);
+
+              return (
+                <button
+                  key={tx.id}
+                  type="button"
+                  className="nd-tx-card"
+                  onClick={() => navigateTo('transactions', '/transactions')}
+                >
+                  <span
+                    className="nd-tx-icon"
+                    style={{ backgroundColor: `${color}1c`, color }}
+                    aria-hidden="true"
+                  >
+                    <CategoryIcon
+                      category={isIncome ? 'Income' : tx.category}
+                      size={20}
+                      color={color}
+                    />
+                  </span>
+
+                  <div className="nd-tx-mid">
+                    <span className="nd-tx-merchant">{tx.merchant || 'Transaction'}</span>
+                    <span className="nd-tx-sub">{catLabel}</span>
+                  </div>
+
+                  <div className="nd-tx-right">
+                    <span className={`nd-tx-amt ${isIncome ? 'is-in' : 'is-out'}`}>
+                      {formatMoney(tx.amount, currency)}
+                    </span>
+                    <span className="nd-tx-date">{metaTime}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {filteredTransactions.length > 8 && (
+          <button
+            type="button"
+            className="nd-see-all"
+            onClick={() => navigateTo('transactions', '/transactions')}
+          >
+            View all transactions
+          </button>
+        )}
+      </section>
     </div>
   );
 }

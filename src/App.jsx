@@ -24,6 +24,7 @@ import TransactionsPage from './components/TransactionsPage';
 import LatestTransactions from './components/LatestTransactions';
 import ToastContainer from './components/ToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
+import StatisticsPage from './components/StatisticsPage';
 
 const REDIRECTS = [
   ['/home', '/'],
@@ -43,6 +44,8 @@ const REDIRECTS = [
   ['/recurring', '/subscriptions'],
   ['/transaction', '/transactions'],
   ['/all-transactions', '/transactions'],
+  ['/stats', '/statistics'],
+  ['/categories', '/statistics'],
 ];
 
 function ProtectedRoute({ children }) {
@@ -63,8 +66,8 @@ function PublicOnlyRoute({ children }) {
   return children;
 }
 
-function PageShell({ pageClass, mainClass, showBar = true, children }) {
-  const { toggleSidebar, navigateTo, isSidebarOpenMobile, setIsSidebarOpenMobile } = useFinance();
+function PageShell({ pageClass, mainClass, children }) {
+  const { isSidebarOpenMobile, setIsSidebarOpenMobile } = useFinance();
 
   return (
     <div className={pageClass}>
@@ -73,16 +76,6 @@ function PageShell({ pageClass, mainClass, showBar = true, children }) {
       )}
       <Sidebar />
       <main className={mainClass}>
-        {showBar && (
-          <div className="view-header-bar">
-            <button type="button" className="sidebar-toggle-btn" onClick={toggleSidebar} title="Toggle Sidebar Menu">
-              ☰
-            </button>
-            <button type="button" className="btn-primary" onClick={() => navigateTo('dashboard', '/dashboard')}>
-              ← Back to Dashboard
-            </button>
-          </div>
-        )}
         {children}
       </main>
     </div>
@@ -182,7 +175,7 @@ function App() {
 
         <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
         <Route path="/dashboard" element={renderPage('dashboard-container', 'main-content', <Dashboard />, false)} />
-        <Route path="/receipt-scanner" element={renderPage('receipt-scanner-page', 'receipt-scanner-main', <ReceiptScanner onBackToDashboard={goDashboard} onAddExpense={addTransaction} onToggleSidebar={toggleSidebar} />, false)} />
+        <Route path="/receipt-scanner" element={<ProtectedRoute><ReceiptScanner onBackToDashboard={goDashboard} onAddExpense={addTransaction} /></ProtectedRoute>} />
         <Route path="/voice-finance" element={renderPage('voice-finance-page', 'voice-finance-main', <VoiceFinancePage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />, false)} />
         <Route path="/ai-coach" element={renderPage('ai-coach-page', 'ai-coach-main', <AiCoach transactions={transactions} />)} />
         <Route path="/health" element={renderPage('health-page', 'health-main', <FinancialHealth transactions={transactions} />)} />
@@ -193,6 +186,7 @@ function App() {
         <Route path="/split" element={renderPage('split-page-wrapper', 'split-main', <Split />)} />
         <Route path="/subscriptions" element={renderPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
         <Route path="/transactions" element={renderPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
+        <Route path="/statistics" element={<ProtectedRoute><StatisticsPage /></ProtectedRoute>} />
         <Route
           path="/instant-add"
           element={renderPage(

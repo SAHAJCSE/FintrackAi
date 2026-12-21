@@ -1,546 +1,601 @@
-import React, { useState, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  X,
+  Flashlight,
+  FlashlightOff,
+  QrCode,
+  MoreVertical,
+  Image as ImageIcon,
+  SwitchCamera,
+  Camera,
+  RefreshCw,
+} from 'lucide-react';
 import { useFinance } from '../../context/FinanceContext';
 import { getTodayDateString, validateAmount, validateDate, validateRequiredText } from '../../utils/validation';
 
-function ReceiptScanner({ onBackToDashboard, onAddExpense, onToggleSidebar }) {
-  const finance = useFinance();
-  const handleAddExpenseAction = onAddExpense || finance.addTransaction;
-  const handleBackToDashboard = onBackToDashboard || (() => finance.navigateTo('dashboard', '/dashboard'));
-  const handleToggleSidebar = onToggleSidebar || finance.toggleSidebar;
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [hasScanned, setHasScanned] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [recentScans, setRecentScans] = useState([]);
-  const todayStr = getTodayDateString();
+function parseQrPayload(raw = '') {
+  const text = String(raw || '').trim();
+  if (!text) return null;
 
-  // Editable receipt details (blank by default for new user input)
-  const [extractedData, setExtractedData] = useState({
+  if (text.toLowerCase().startsWith('upi://')) {
+    try {
+      const url = new URL(text);
+      const pn = url.searchParams.get('pn') || url.searchParams.get('pa') || 'UPI Payment';
+      const am = url.searchParams.get('am') || '';
+      return {
+        merchant: decodeURIComponent(pn.replace(/\+/g, ' ')),
+        amount: am ? String(am) : '',
+        raw: text,
+      };
+    } catch {
+      return { merchant: 'UPI Payment', amount: '', raw: text };
+    }
+  }
+
+  return { merchant: text.slice(0, 48), amount: '', raw: text };
+}
+
+export default function ReceiptScanner({ onBackToDashboard, onAddExpense }) {
+  const finance = useFinance();
+  const handleAddExpense = onAddExpense || finance.addTransaction;
+  const handleClose = onBackToDashboard || (() => finance.navigateTo('dashboard', '/dashboard'));
+
+  const showToastRef = useRef(finance.showToast);
+  showToastRef.current = finance.showToast;
+
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const nativeCamInputRef = useRef(null);
+  const scanTimerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const [facingMode, setFacingMode] = useState('environment');
+  const [torchOn, setTorchOn] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [cameraReady, setCameraReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [detectedRaw, setDetectedRaw] = useState('');
+
+  const todayStr = getTodayDateString();
+  const [form, setForm] = useState({
     merchant: '',
-    date: todayStr,
     amount: '',
-    category: 'Food & Dining',
-    paymentMethod: 'UPI / GPay',
+    category: 'Food',
+    date: todayStr,
   });
 
-  const fileInputRef = useRef(null);
+  const stopCamera = useCallback(() => {
+    if (scanTimerRef.current) {
+      clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      });
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    if (mountedRef.current) {
+      setCameraReady(false);
+      setTorchOn(false);
+    }
+  }, []);
 
-  // Handle file selection
-  const handleFileChange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (file) {
-      processFile(file);
+  const startCamera = useCallback(async (mode = 'environment') => {
+    stopCamera();
+    if (!mountedRef.current) return;
+    setCameraError('');
+
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setCameraError('Live camera preview is blocked in this browser. Tap Open camera below to capture directly.');
+      return;
+    }
+
+    try {
+      let stream = null;
+      const attempts = [
+        { video: { facingMode: { exact: mode } }, audio: false },
+        { video: { facingMode: { ideal: mode } }, audio: false },
+        { video: true, audio: false },
+      ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError' || err?.name === 'SecurityError') {
+            break;
+          }
+        }
+      }
+
+      if (!stream) {
+        throw lastErr || new Error('Camera unavailable');
+      }
+
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      const videoEl = videoRef.current;
+      if (videoEl) {
+        videoEl.setAttribute('playsinline', 'true');
+        videoEl.setAttribute('muted', 'true');
+        videoEl.muted = true;
+        videoEl.srcObject = stream;
+        await videoEl.play().catch(() => {});
+      }
+      setCameraReady(true);
+
+      // Native QR detection when browser supports BarcodeDetector
+      if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+        try {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          scanTimerRef.current = setInterval(async () => {
+            if (!videoRef.current || videoRef.current.readyState < 2) return;
+            try {
+              const codes = await detector.detect(videoRef.current);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                const parsed = parseQrPayload(codes[0].rawValue);
+                if (parsed) {
+                  clearInterval(scanTimerRef.current);
+                  scanTimerRef.current = null;
+                  setDetectedRaw(parsed.raw);
+                  setForm((prev) => ({
+                    ...prev,
+                    merchant: parsed.merchant,
+                    amount: parsed.amount || prev.amount,
+                  }));
+                  setSheetOpen(true);
+                  showToastRef.current?.('QR code detected!', 'success');
+                }
+              }
+            } catch {
+              // ignore transient frame errors
+            }
+          }, 420);
+        } catch {
+          // BarcodeDetector not available for qr_code
+        }
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const name = err?.name || '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        setCameraError('Allow camera permission or tap Open camera below to snap a photo.');
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraError('No camera detected on this device. Upload an image instead.');
+      } else {
+        setCameraError('Could not start live preview. Tap Open camera below to continue.');
+      }
+    }
+  }, [stopCamera]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    startCamera(facingMode);
+    return () => {
+      mountedRef.current = false;
+      stopCamera();
+    };
+  }, [facingMode, startCamera, stopCamera]);
+
+  const handleToggleTorch = async () => {
+    const stream = streamRef.current;
+    const track = stream?.getVideoTracks?.()[0];
+    if (!track) {
+      setTorchOn((v) => !v);
+      return;
+    }
+    const next = !torchOn;
+    try {
+      const caps = track.getCapabilities?.();
+      if (caps && caps.torch) {
+        await track.applyConstraints({ advanced: [{ torch: next }] });
+        setTorchOn(next);
+      } else {
+        setTorchOn(next);
+        showToastRef.current?.('Flashlight is not supported on this camera.', 'info');
+      }
+    } catch {
+      setTorchOn(next);
     }
   };
 
-  const processFile = (file) => {
-    setSelectedFile(file);
+  const handleFlipCamera = () => {
+    setMenuOpen(false);
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  };
+
+  const processSelectedFile = (file) => {
+    if (!file) return;
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
-    setHasScanned(false);
-    setIsScanning(false);
-  };
+    setDetectedRaw('');
+    setForm({
+      merchant: '',
+      amount: '',
+      category: 'Food',
+      date: todayStr,
+    });
+    setSheetOpen(true);
 
-  // Drag and drop handlers
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      processFile(e.dataTransfer.files[0]);
+    if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          const codes = await detector.detect(img);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            const parsed = parseQrPayload(codes[0].rawValue);
+            if (parsed) {
+              setDetectedRaw(parsed.raw);
+              setForm((prev) => ({
+                ...prev,
+                merchant: parsed.merchant,
+                amount: parsed.amount || prev.amount,
+              }));
+              showToastRef.current?.('QR code found in image!', 'success');
+            }
+          }
+        } catch {
+          // ignore
+        }
+      };
+      img.src = url;
     }
   };
 
-  // Remove image
-  const handleRemoveFile = () => {
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    setHasScanned(false);
-    setIsScanning(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    processSelectedFile(file);
   };
 
-  // Trigger receipt entry form after upload
-  const handleStartScan = () => {
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      setHasScanned(true);
-      setExtractedData({
-        merchant: '',
-        date: todayStr,
-        amount: '',
-        category: 'Food & Dining',
-        paymentMethod: 'UPI / GPay',
-      });
-    }, 600);
+  const handleDismissSheet = () => {
+    setSheetOpen(false);
+    setPreviewUrl('');
+    setDetectedRaw('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (nativeCamInputRef.current) nativeCamInputRef.current.value = '';
   };
 
-  // Handle mock photo take
-  const handleTakePhoto = () => {
-    // Create a dummy image canvas preview for camera trigger UI
-    const dummyName = 'camera_capture_receipt.jpg';
-    const blob = new Blob(['mock receipt data'], { type: 'image/jpeg' });
-    const mockFile = new File([blob], dummyName, { type: 'image/jpeg' });
-    
-    // SVG mock receipt graphic data URL for preview
-    const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 400 500">
-      <rect width="400" height="500" fill="#26252e" rx="16"/>
-      <rect x="30" y="30" width="340" height="440" fill="#1c1b22" rx="12" stroke="#34d399" stroke-width="2" stroke-dasharray="8,4"/>
-      <text x="200" y="90" font-family="sans-serif" font-size="22" font-weight="bold" fill="#f5f5f7" text-anchor="middle">STARBUCKS COFFEE</text>
-      <text x="200" y="120" font-family="sans-serif" font-size="14" fill="#8e8d9a" text-anchor="middle">Store #48291 • New Delhi</text>
-      <line x1="50" y1="150" x2="350" y2="150" stroke="#31303b" stroke-width="2"/>
-      <text x="60" y="190" font-family="sans-serif" font-size="16" fill="#f5f5f7">1x Caffe Latte (Grande)</text>
-      <text x="340" y="190" font-family="sans-serif" font-size="16" fill="#f5f5f7" text-anchor="end">₹280.00</text>
-      <text x="60" y="230" font-family="sans-serif" font-size="16" fill="#f5f5f7">1x Blueberry Muffin</text>
-      <text x="340" y="230" font-family="sans-serif" font-size="16" fill="#f5f5f7" text-anchor="end">₹170.00</text>
-      <line x1="50" y1="270" x2="350" y2="270" stroke="#31303b" stroke-width="2"/>
-      <text x="60" y="310" font-family="sans-serif" font-size="18" font-weight="bold" fill="#f5f5f7">TOTAL</text>
-      <text x="340" y="310" font-family="sans-serif" font-size="20" font-weight="bold" fill="#34d399" text-anchor="end">₹450.00</text>
-      <text x="200" y="370" font-family="sans-serif" font-size="13" fill="#8e8d9a" text-anchor="middle">Payment: Credit Card (**** 4892)</text>
-      <text x="200" y="400" font-family="sans-serif" font-size="13" fill="#8e8d9a" text-anchor="middle">Date: 12 Sep 2026, 04:15 PM</text>
-    </svg>`;
-
-    const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgContent);
-    setSelectedFile({ name: dummyName, size: 842000 });
-    setPreviewUrl(dataUrl);
-    setHasScanned(false);
-    setIsScanning(false);
-  };
-
-  // Field change
-  const handleInputChange = (field, value) => {
-    setExtractedData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  // Helper to map UI category string to transaction category key
-  const mapCategoryToTransaction = (cat) => {
-    if (!cat) return 'Food';
-    if (cat.includes('Food')) return 'Food';
-    if (cat.includes('Transport')) return 'Transport';
-    if (cat.includes('Bills')) return 'Bills';
-    if (cat.includes('Health')) return 'Health';
-    if (cat.includes('Groceries')) return 'Groceries';
-    if (cat.includes('Shopping')) return 'Shopping';
-    if (cat.includes('Entertainment')) return 'Entertainment';
-    return cat.split(' ')[0] || 'Food';
-  };
-
-  const getThumbnail = (cat) => {
-    if (!cat) return 'RC';
-    if (cat.includes('Food')) return 'FD';
-    if (cat.includes('Shopping')) return 'SH';
-    if (cat.includes('Transport')) return 'TR';
-    if (cat.includes('Bills')) return 'BL';
-    if (cat.includes('Groceries')) return 'GR';
-    if (cat.includes('Health')) return 'HL';
-    if (cat.includes('Entertainment')) return 'EN';
-    return 'RC';
-  };
-
-  const formatTransactionDate = (dateStr) => {
-    if (!dateStr) return new Date().toISOString().split('T')[0];
-    const parsed = new Date(dateStr);
-    if (!isNaN(parsed.getTime())) {
-      return parsed.toISOString().split('T')[0];
-    }
-    return new Date().toISOString().split('T')[0];
-  };
-
-  // Save Expense
-  const handleSaveExpense = (e) => {
+  const handleSave = (e) => {
     e.preventDefault();
-    const merchantCheck = validateRequiredText(extractedData.merchant, 'Merchant');
+    const merchantCheck = validateRequiredText(form.merchant, 'Merchant');
     if (!merchantCheck.valid) {
-      finance.showToast(merchantCheck.error, 'error');
+      showToastRef.current?.(merchantCheck.error, 'error');
       return;
     }
-
-    const cleanedAmount = String(extractedData.amount || '').replace(/[₹,\s]/g, '');
+    const cleanedAmount = String(form.amount || '').replace(/[₹,\s]/g, '');
     const amountCheck = validateAmount(cleanedAmount, 'Amount');
     if (!amountCheck.valid) {
-      finance.showToast(amountCheck.error, 'error');
+      showToastRef.current?.(amountCheck.error, 'error');
       return;
     }
-
-    const dateCheck = validateDate(extractedData.date, { allowFuture: false, required: true, label: 'Receipt date' });
+    const dateCheck = validateDate(form.date, { allowFuture: false, required: true, label: 'Date' });
     if (!dateCheck.valid) {
-      finance.showToast(dateCheck.error, 'error');
+      showToastRef.current?.(dateCheck.error, 'error');
       return;
     }
 
-    const targetCategory = mapCategoryToTransaction(extractedData.category);
-
-    if (handleAddExpenseAction) {
-      handleAddExpenseAction({
-        merchant: merchantCheck.value,
-        amount: -Math.abs(amountCheck.value),
-        category: targetCategory,
-        date: dateCheck.value,
-      });
-    }
-
-    // Add to local recent scans state array safely
-    const newScanEntry = {
-      id: `scan-${Date.now()}`,
+    handleAddExpense?.({
       merchant: merchantCheck.value,
-      amount: `₹${amountCheck.value.toLocaleString('en-IN')}`,
-      category: extractedData.category || 'Food & Dining',
+      amount: -Math.abs(amountCheck.value),
+      category: form.category || 'Food',
       date: dateCheck.value,
-      thumbnail: getThumbnail(extractedData.category),
-    };
+    });
 
-    setRecentScans((prevScans) => [newScanEntry, ...prevScans]);
-    finance.showToast(`Expense for ${merchantCheck.value} saved successfully!`, 'success');
-
-    // Automatically close the extracted details box & reset upload view
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    setHasScanned(false);
-    setIsScanning(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  // Reset to scan another
-  const handleScanAnother = () => {
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    setHasScanned(false);
-    setIsScanning(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  // Helper for size display
-  const formatFileSize = (bytes) => {
-    if (!bytes) return '1.2 MB';
-    if (bytes < 1024 * 1024) {
-      return `${(bytes / 1024).toFixed(1)} KB`;
-    }
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    showToastRef.current?.(`Saved ${merchantCheck.value}`, 'success');
+    stopCamera();
+    handleClose();
   };
 
   return (
-    <div className="receipt-scanner-container">
-      {/* Navigation Header Action */}
-      <div className="view-header-bar">
-        {onToggleSidebar && (
-          <button
-            type="button"
-            className="sidebar-toggle-btn"
-            onClick={onToggleSidebar}
-            title="Toggle Sidebar Menu"
-          >
-            ☰
-          </button>
-        )}
-        {onBackToDashboard && (
-          <button
-            type="button"
-            className="btn-primary receipt-back-btn"
-            onClick={onBackToDashboard}
-          >
-            ← Back to Dashboard
-          </button>
-        )}
-      </div>
+    <div className="gscan-root" role="dialog" aria-label="QR and receipt camera scanner">
+      {/* Live Camera Feed */}
+      <video
+        ref={videoRef}
+        className={`gscan-video ${facingMode === 'user' ? 'is-mirrored' : ''}`}
+        autoPlay
+        playsInline
+        muted
+      />
 
-      {/* Page Header */}
-      <header className="scanner-header">
-        <h1 className="scanner-title">Receipt Upload Demo</h1>
-        <p className="scanner-subtitle">
-          Upload a receipt image to preview it, then enter or review example expense details manually.
-        </p>
+      {!cameraReady && <div className="gscan-video-fallback" aria-hidden="true" />}
+      <div className="gscan-mask-layer" aria-hidden="true" />
+
+      {/* Top Floating Bar */}
+      <header className="gscan-topbar">
+        <button
+          type="button"
+          className="gscan-icon-btn"
+          onClick={() => {
+            stopCamera();
+            handleClose();
+          }}
+          aria-label="Close scanner"
+        >
+          <X size={24} strokeWidth={2.2} />
+        </button>
+
+        <div className="gscan-top-right">
+          <button
+            type="button"
+            className={`gscan-icon-btn gscan-torch-btn ${torchOn ? 'is-on' : 'is-light'}`}
+            onClick={handleToggleTorch}
+            aria-label="Toggle flashlight"
+            title="Flashlight"
+          >
+            {torchOn ? (
+              <FlashlightOff size={20} strokeWidth={2.1} />
+            ) : (
+              <Flashlight size={20} strokeWidth={2.1} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="gscan-icon-btn"
+            onClick={() => {
+              setPreviewUrl('');
+              setDetectedRaw('');
+              setSheetOpen(true);
+            }}
+            aria-label="Enter payment manually"
+            title="Manual entry"
+          >
+            <QrCode size={21} strokeWidth={2.1} />
+          </button>
+
+          <div className="gscan-menu-wrap">
+            <button
+              type="button"
+              className="gscan-icon-btn"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="More camera options"
+            >
+              <MoreVertical size={21} strokeWidth={2.1} />
+            </button>
+
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  className="gscan-menu-pop"
+                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={{ duration: 0.15 }}
+                >
+                  <button type="button" onClick={handleFlipCamera}>
+                    <SwitchCamera size={16} />
+                    <span>Flip camera</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      nativeCamInputRef.current?.click();
+                    }}
+                  >
+                    <Camera size={16} />
+                    <span>Open camera app</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    <ImageIcon size={16} />
+                    <span>Upload image</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
       </header>
 
-      {/* Main Scanner Card */}
-      <div className="scanner-main-card">
-        {!selectedFile ? (
-          /* Step 1: Upload Dropzone Area */
-          <div
-            className={`upload-dropzone ${isDragging ? 'dragging' : ''}`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current && fileInputRef.current.click()}
-          >
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileChange}
-              accept="image/png, image/jpeg, image/jpg"
-              style={{ display: 'none' }}
-            />
-
-            <div className="upload-icon-wrapper">
-              <svg
-                width="48"
-                height="48"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <path d="M16 13H8" />
-                <path d="M16 17H8" />
-                <path d="M10 9H8" />
-              </svg>
-            </div>
-
-            <h2 className="upload-heading">Upload a receipt image</h2>
-            <p className="upload-description">
-              This demo does not read receipt text. You can preview an image and edit sample transaction details.
-            </p>
-
-            <div className="upload-actions" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => fileInputRef.current && fileInputRef.current.click()}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  style={{ marginRight: '6px' }}
-                >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-                Choose Receipt Image
-              </button>
-            </div>
-
-            <p className="upload-hint">PNG, JPG or JPEG • Max 10MB</p>
-          </div>
-        ) : (
-          /* Step 2 & 3: Preview and Loading / Extracted State */
-          <div className="preview-and-scan-wrapper">
-            <div className="preview-card-header">
-              <div className="file-info-badge">
-                <span className="file-icon" aria-hidden="true">FILE</span>
-                <div className="file-details">
-                  <span className="file-name">{selectedFile.name}</span>
-                  <span className="file-size">{formatFileSize(selectedFile.size)}</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="remove-file-btn"
-                onClick={handleRemoveFile}
-                disabled={isScanning}
-              >
-                ✕ Remove
-              </button>
-            </div>
-
-            {/* Receipt Preview Container */}
-            <div className="receipt-preview-container">
-              {previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt="Receipt Preview"
-                  className="receipt-preview-image"
-                />
-              ) : (
-                <div className="receipt-placeholder">
-                  <p>Receipt image selected</p>
-                </div>
-              )}
-
-              {/* Scanning Overlay Animation */}
-              {isScanning && (
-                <div className="scanning-overlay">
-                  <div className="scan-line"></div>
-                  <div className="scanning-spinner"></div>
-                  <p className="scanning-text">Preparing example details...</p>
-                </div>
-              )}
-            </div>
-
-            {/* Action Bar before scanning */}
-            {!hasScanned && !isScanning && (
-              <div className="preview-action-bar">
-                <button
-                  type="button"
-                  className="btn-primary scan-submit-btn"
-                  onClick={handleStartScan}
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    style={{ marginRight: '8px' }}
+      {/* Center Viewfinder Cutout */}
+      <div className="gscan-center-stage">
+        <div className="gscan-frame-wrap">
+          <div className="gscan-cutout">
+            {cameraError && (
+              <div className="gscan-fallback-msg">
+                <p>{cameraError}</p>
+                <div className="gscan-fallback-btns">
+                  <button
+                    type="button"
+                    className="gscan-retry-btn is-primary"
+                    onClick={() => nativeCamInputRef.current?.click()}
                   >
-                    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-                    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-                    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-                    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-                    <rect x="7" y="7" width="10" height="10" rx="1" />
-                  </svg>
-                  Show Example Details
-                </button>
+                    <Camera size={15} />
+                    <span>Open camera</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="gscan-retry-btn"
+                    onClick={() => startCamera(facingMode)}
+                  >
+                    <RefreshCw size={14} />
+                    <span>Retry</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
-        )}
+
+          <span className="gscan-corner gscan-tl" aria-hidden="true" />
+          <span className="gscan-corner gscan-tr" aria-hidden="true" />
+          <span className="gscan-corner gscan-bl" aria-hidden="true" />
+          <span className="gscan-corner gscan-br" aria-hidden="true" />
+        </div>
+
+        {/* Hidden native device camera capture fallback (works in sandboxed iframes on mobile) */}
+        <input
+          ref={nativeCamInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileChange}
+          style={{ display: 'none' }}
+        />
+
+        {/* Hidden gallery picker */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          style={{ display: 'none' }}
+        />
+
+        <button
+          type="button"
+          className="gscan-gallery-pill"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <ImageIcon size={18} strokeWidth={2.1} />
+          <span>Upload from gallery</span>
+        </button>
       </div>
 
-      {/* Step 4: Extracted Information UI */}
-      {hasScanned && (
-        <div className="extracted-details-section">
-          <div className="section-header">
-            <h2 className="section-title">Example Details</h2>
-            <span className="extracted-tag font-medium">Demo values · Editable</span>
-          </div>
+      {/* Bottom Dark Rounded Sheet */}
+      <button
+        type="button"
+        className="gscan-bottom-sheet"
+        onClick={() => setSheetOpen(true)}
+      >
+        <span className="gscan-handle" aria-hidden="true" />
+        <span className="gscan-sheet-title">Scan any QR code to pay</span>
+        <span className="gscan-sheet-sub">Google Pay • PhonePe • PayTM • UPI</span>
+      </button>
 
-          <form className="extracted-form" onSubmit={handleSaveExpense} noValidate>
-            <div className="form-grid">
-              <div className="form-group">
-                <label htmlFor="merchant">Merchant</label>
-                <input
-                  id="merchant"
-                  type="text"
-                  value={extractedData.merchant}
-                  onChange={(e) => handleInputChange('merchant', e.target.value)}
-                  placeholder="e.g. Starbucks"
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="date">Date</label>
-                <input
-                  id="date"
-                  type="date"
-                  max={todayStr}
-                  value={extractedData.date}
-                  onChange={(e) => handleInputChange('date', e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="amount">Total Amount (₹)</label>
-                <input
-                  id="amount"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={extractedData.amount}
-                  onChange={(e) => handleInputChange('amount', e.target.value)}
-                  placeholder="e.g. 450"
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="category">Category</label>
-                <select
-                  id="category"
-                  value={extractedData.category}
-                  onChange={(e) => handleInputChange('category', e.target.value)}
+      {/* Expense Entry Bottom Sheet */}
+      <AnimatePresence>
+        {sheetOpen && (
+          <>
+            <motion.div
+              className="gscan-modal-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={handleDismissSheet}
+            />
+            <motion.form
+              className="gscan-entry-sheet"
+              onSubmit={handleSave}
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+            >
+              <div className="gscan-handle" aria-hidden="true" />
+              <div className="gscan-entry-head">
+                <div>
+                  <h2>{detectedRaw ? 'QR Code Detected' : 'Log Scanned Expense'}</h2>
+                  <p>
+                    {detectedRaw
+                      ? 'Confirm details to save this payment.'
+                      : 'Enter merchant and amount from your receipt or QR.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="gscan-entry-close"
+                  onClick={handleDismissSheet}
+                  aria-label="Close"
                 >
-                  <option value="Food & Dining">Food & Dining</option>
-                  <option value="Shopping">Shopping</option>
-                  <option value="Transportation">Transportation</option>
-                  <option value="Bills & Utilities">Bills & Utilities</option>
-                  <option value="Groceries">Groceries</option>
-                  <option value="Health & Fitness">Health & Fitness</option>
-                  <option value="Entertainment">Entertainment</option>
-                </select>
+                  <X size={18} />
+                </button>
               </div>
 
-              <div className="form-group full-width">
-                <label htmlFor="paymentMethod">Payment Method</label>
-                <select
-                  id="paymentMethod"
-                  value={extractedData.paymentMethod}
-                  onChange={(e) => handleInputChange('paymentMethod', e.target.value)}
-                >
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Debit Card">Debit Card</option>
-                  <option value="UPI / GPay">UPI / GPay</option>
-                  <option value="Net Banking">Net Banking</option>
-                  <option value="Cash">Cash</option>
-                </select>
-              </div>
-            </div>
+              {previewUrl && (
+                <div className="gscan-preview-strip">
+                  <img src={previewUrl} alt="Selected receipt or QR" />
+                </div>
+              )}
 
-            <div className="extracted-actions">
-              <button type="submit" className="btn-primary">
+              <div className="gscan-form-fields">
+                <label>
+                  <span>Merchant</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. Starbucks"
+                    value={form.merchant}
+                    onChange={(e) => setForm((p) => ({ ...p, merchant: e.target.value }))}
+                    required
+                  />
+                </label>
+
+                <div className="gscan-form-row">
+                  <label>
+                    <span>Amount</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="0"
+                      value={form.amount}
+                      onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
+                      required
+                    />
+                  </label>
+                  <label>
+                    <span>Category</span>
+                    <select
+                      value={form.category}
+                      onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+                    >
+                      <option value="Food">Food</option>
+                      <option value="Groceries">Groceries</option>
+                      <option value="Transport">Transport</option>
+                      <option value="Shopping">Shopping</option>
+                      <option value="Bills">Bills</option>
+                      <option value="Health">Health</option>
+                      <option value="Entertainment">Entertainment</option>
+                      <option value="Others">Others</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label>
+                  <span>Date</span>
+                  <input
+                    type="date"
+                    max={todayStr}
+                    value={form.date}
+                    onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))}
+                    required
+                  />
+                </label>
+              </div>
+
+              <button type="submit" className="gscan-save-btn">
                 Save Expense
               </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handleScanAnother}
-              >
-                Scan Another Receipt
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Saved receipt entries (populated by user interaction) */}
-      <div className="recent-scans-section">
-        <h2 className="section-title" style={{ marginBottom: '12px' }}>Logged Receipt Entries</h2>
-        {recentScans.length === 0 ? (
-          <p style={{ color: 'var(--text-muted, #8e95a5)', fontSize: '13.5px' }}>
-            No receipts logged yet. Upload a receipt image above to record an expense.
-          </p>
-        ) : (
-          <div className="recent-scans-list">
-            {recentScans.map((scan) => (
-              <div key={scan.id} className="recent-scan-card">
-                <div className="scan-left">
-                  <div className="scan-thumbnail">{scan.thumbnail}</div>
-                  <div className="scan-info">
-                    <span className="scan-merchant">{scan.merchant}</span>
-                    <span className="scan-meta">
-                      {scan.category} • {scan.date}
-                    </span>
-                  </div>
-                </div>
-                <div className="scan-right">
-                  <span className="scan-amount">{scan.amount}</span>
-                  <span className="scan-status-badge">Processed</span>
-                </div>
-              </div>
-            ))}
-          </div>
+            </motion.form>
+          </>
         )}
-      </div>
+      </AnimatePresence>
     </div>
   );
 }
-
-export default ReceiptScanner;

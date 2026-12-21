@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import NumberFlow from '@number-flow/react';
+import CategoryIcon, { getCategoryColor } from './CategoryIcon';
+import { normalizeCategory } from '../utils/finance';
 
 /**
  * Apple Watch-style animated radial ring gauge for Financial Health Score.
@@ -78,283 +80,83 @@ export function HealthRingChart({ score = 0, hasData = false, savingsRate = 0, o
 }
 
 /**
- * Smooth cubic Bezier path helper (Apple Stocks / Health spline aesthetic).
+ * Category-wise spending breakdown with icons, animated money values,
+ * percentage share, transaction counts, and capsule progress bars.
  */
-function buildSmoothPath(points) {
-  if (!points.length) return '';
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const cx = (p0.x + p1.x) / 2;
-    d += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
-  }
-  return d;
-}
-
-/**
- * Apple-style animated curved area chart with interactive hover/touch scrubbing
- * and sliding range/mode pill switcher.
- */
-export function CashflowAreaChart({ transactions = [], currency = 'INR' }) {
-  const [mode, setMode] = useState('all'); // 'all' | 'in' | 'out'
-  const [hoverIdx, setHoverIdx] = useState(null);
-
-  const series = useMemo(() => {
-    const byDate = {};
-    transactions.forEach((tx) => {
-      const date = tx.date || 'Today';
-      const amt = Number(tx.amount) || 0;
-      if (!byDate[date]) byDate[date] = { date, net: 0, in: 0, out: 0 };
-      if (amt >= 0) byDate[date].in += amt;
-      else byDate[date].out += Math.abs(amt);
-      byDate[date].net += amt;
-    });
-
-    const sorted = Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
-    let running = 0;
-    return sorted.slice(-14).map((entry) => {
-      running += entry.net;
-      return {
-        label: formatShortDate(entry.date),
-        all: running,
-        in: entry.in,
-        out: entry.out,
-      };
-    });
-  }, [transactions]);
-
-  const width = 560;
-  const height = 190;
-  const padX = 14;
-  const padTop = 18;
-  const padBottom = 26;
-
-  const activeColor = mode === 'out' ? '#f43f5e' : '#16c47f';
-  const values = series.map((d) => d[mode]);
-  const maxVal = Math.max(...values, 100);
-  const minVal = mode === 'all' ? Math.min(...values, 0) : 0;
-  const span = Math.max(1, maxVal - minVal);
-
-  const points = series.map((d, i) => {
-    const x =
-      series.length === 1
-        ? width / 2
-        : padX + (i / (series.length - 1)) * (width - padX * 2);
-    const y = padTop + ((maxVal - d[mode]) / span) * (height - padTop - padBottom);
-    return { x, y, label: d.label, value: d[mode] };
+export function SpendingCapsuleBars({
+  categoryTotals = {},
+  categories = [],
+  transactions = [],
+  currency = 'INR',
+  onSelectCategory,
+}) {
+  const txCounts = {};
+  transactions.forEach((tx) => {
+    const amt = Number(tx.amount) || 0;
+    if (amt < 0) {
+      const cat = normalizeCategory(tx.category);
+      txCounts[cat] = (txCounts[cat] || 0) + 1;
+    }
   });
 
-  const linePath = buildSmoothPath(points);
-  const areaPath =
-    points.length > 0
-      ? `${linePath} L ${points[points.length - 1].x} ${height - padBottom} L ${points[0].x} ${height - padBottom} Z`
-      : '';
+  const entriesFromTotals = Object.entries(categoryTotals || {})
+    .map(([name, val]) => ({
+      id: name,
+      name,
+      numeric: Math.abs(Number(val) || 0),
+      count: txCounts[name] || 0,
+    }))
+    .filter((item) => item.numeric > 0);
 
-  const activePoint =
-    hoverIdx !== null && points[hoverIdx]
-      ? points[hoverIdx]
-      : points.length > 0
-      ? points[points.length - 1]
-      : null;
+  const parsed =
+    entriesFromTotals.length > 0
+      ? entriesFromTotals
+      : (categories || [])
+          .map((c) => {
+            const name = c.name || c.title || 'Others';
+            const raw = Number(String(c.amount || 0).replace(/[^0-9.-]/g, '')) || 0;
+            return {
+              id: c.id || name,
+              name,
+              numeric: Math.abs(raw),
+              count: txCounts[normalizeCategory(name)] || 0,
+            };
+          })
+          .filter((item) => item.numeric > 0);
 
-  const handlePointer = (e) => {
-    if (!points.length) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = ((e.clientX - rect.left) / rect.width) * width;
-    let closest = 0;
-    let bestDist = Infinity;
-    points.forEach((p, idx) => {
-      const dist = Math.abs(p.x - relX);
-      if (dist < bestDist) {
-        bestDist = dist;
-        closest = idx;
-      }
-    });
-    setHoverIdx(closest);
-  };
-
-  const modes = [
-    { id: 'all', label: 'Balance' },
-    { id: 'in', label: 'Money in' },
-    { id: 'out', label: 'Money out' },
-  ];
-
-  return (
-    <div className="ap-chart-card">
-      <div className="ap-chart-head">
-        <div>
-          <span className="ap-card-kicker">Cashflow Trend</span>
-          {activePoint ? (
-            <div className="ap-chart-value-row">
-              <NumberFlow
-                value={activePoint.value}
-                className="ap-chart-value"
-                format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-              />
-              <span className="ap-chart-date">{activePoint.label}</span>
-            </div>
-          ) : (
-            <p className="ap-chart-empty-num">No entries yet</p>
-          )}
-        </div>
-
-        <div className="ap-segmented" role="tablist" aria-label="Chart series">
-          {modes.map((item) => {
-            const active = mode === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`ap-seg-btn ${active ? 'is-active' : ''}`}
-                onClick={() => {
-                  setMode(item.id);
-                  setHoverIdx(null);
-                }}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="apChartSeg"
-                    className="ap-seg-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                  />
-                )}
-                <span className="ap-seg-label">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {points.length === 0 ? (
-        <div className="ap-chart-empty">
-          Add an expense, income, or scan a receipt to watch your animated cashflow chart come alive.
-        </div>
-      ) : (
-        <svg
-          className="ap-area-svg"
-          viewBox={`0 0 ${width} ${height}`}
-          preserveAspectRatio="none"
-          onPointerMove={handlePointer}
-          onPointerLeave={() => setHoverIdx(null)}
-          role="img"
-          aria-label="Animated cashflow area chart"
-        >
-          <defs>
-            <linearGradient id={`apGrad-${mode}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={activeColor} stopOpacity="0.34" />
-              <stop offset="100%" stopColor={activeColor} stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
-
-          {/* Subtle horizontal hairline guides */}
-          {[0.25, 0.55, 0.85].map((f) => (
-            <line
-              key={f}
-              x1={padX}
-              x2={width - padX}
-              y1={padTop + f * (height - padTop - padBottom)}
-              y2={padTop + f * (height - padTop - padBottom)}
-              stroke="currentColor"
-              strokeOpacity="0.08"
-              strokeDasharray="4 4"
-            />
-          ))}
-
-          {/* Animated area fill */}
-          <motion.path
-            key={`area-${mode}`}
-            d={areaPath}
-            fill={`url(#apGrad-${mode})`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.55 }}
-          />
-
-          {/* Animated bezier stroke */}
-          <motion.path
-            key={`line-${mode}`}
-            d={linePath}
-            fill="none"
-            stroke={activeColor}
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-          />
-
-          {/* Interactive scrub indicator */}
-          {activePoint && (
-            <g>
-              <line
-                x1={activePoint.x}
-                x2={activePoint.x}
-                y1={padTop}
-                y2={height - padBottom}
-                stroke={activeColor}
-                strokeOpacity="0.4"
-                strokeDasharray="3 3"
-              />
-              <motion.circle
-                cx={activePoint.x}
-                cy={activePoint.y}
-                r="6"
-                fill={activeColor}
-                stroke="#ffffff"
-                strokeWidth="2.5"
-                animate={{ cx: activePoint.x, cy: activePoint.y }}
-                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-              />
-            </g>
-          )}
-        </svg>
-      )}
-    </div>
-  );
-}
-
-/**
- * Apple Screen-Time-style animated horizontal spending capsule bars.
- */
-export function SpendingCapsuleBars({ categories = [], currency = 'INR', onSelectCategory }) {
-  const palette = ['#16c47f', '#38bdf8', '#f59e0b', '#a855f7', '#fb7185', '#14b8a6'];
-  const parsed = categories.map((c) => {
-    const raw = Number(String(c.amount || 0).replace(/[^0-9.-]/g, '')) || 0;
-    return { ...c, numeric: Math.abs(raw) };
-  });
   const total = parsed.reduce((acc, c) => acc + c.numeric, 0);
-  const top = [...parsed].sort((a, b) => b.numeric - a.numeric).slice(0, 5);
+  const sorted = [...parsed].sort((a, b) => b.numeric - a.numeric);
 
   return (
-    <div className="ap-bars-card">
+    <section className="ap-bars-card" aria-label="Category wise spending">
       <div className="ap-chart-head">
         <div>
-          <span className="ap-card-kicker">Spending Breakdown</span>
+          <span className="ap-card-kicker">Category Breakdown</span>
           <div className="ap-chart-value-row">
             <NumberFlow
               value={total}
               className="ap-chart-value"
               format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
             />
-            <span className="ap-chart-date">recorded</span>
+            <span className="ap-chart-date">
+              {sorted.length > 0
+                ? `across ${sorted.length} ${sorted.length === 1 ? 'category' : 'categories'}`
+                : 'spent'}
+            </span>
           </div>
         </div>
       </div>
 
       {total <= 0 ? (
-        <p className="ap-chart-empty" style={{ padding: '18px 0' }}>
-          No spending recorded yet. Tap Add Expense or Scan Receipt to start.
+        <p className="ap-chart-empty" style={{ padding: '20px 0' }}>
+          No spending recorded yet. Tap Add Expense or Scan Receipt to see your category-wise breakdown.
         </p>
       ) : (
-        <div className="ap-capsule-list">
-          {top.map((cat, idx) => {
-            const pct = total > 0 ? Math.max(4, Math.round((cat.numeric / total) * 100)) : 0;
-            const color = palette[idx % palette.length];
+        <div className="ap-capsule-grid">
+          {sorted.map((cat, idx) => {
+            const pct = total > 0 ? Math.round((cat.numeric / total) * 100) : 0;
+            const barWidth = Math.max(3, pct);
+            const color = getCategoryColor(cat.name);
             return (
               <button
                 key={cat.id}
@@ -362,37 +164,48 @@ export function SpendingCapsuleBars({ categories = [], currency = 'INR', onSelec
                 className="ap-capsule-row"
                 onClick={() => onSelectCategory?.(cat)}
               >
-                <div className="ap-capsule-top">
-                  <span className="ap-capsule-name">{cat.title}</span>
-                  <span className="ap-capsule-amt">
-                    <NumberFlow
-                      value={cat.numeric}
-                      format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+                <span
+                  className="ap-capsule-icon"
+                  style={{ backgroundColor: `${color}1f`, color }}
+                  aria-hidden="true"
+                >
+                  <CategoryIcon category={cat.name} size={18} color={color} />
+                </span>
+
+                <div className="ap-capsule-body">
+                  <div className="ap-capsule-top">
+                    <div className="ap-capsule-title-wrap">
+                      <span className="ap-capsule-name">{cat.name}</span>
+                      {cat.count > 0 && (
+                        <span className="ap-capsule-count">
+                          {cat.count} {cat.count === 1 ? 'item' : 'items'}
+                        </span>
+                      )}
+                    </div>
+                    <span className="ap-capsule-amt">
+                      <NumberFlow
+                        value={cat.numeric}
+                        format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+                      />
+                      <span className="ap-capsule-pct">{pct}%</span>
+                    </span>
+                  </div>
+
+                  <div className="ap-capsule-track">
+                    <motion.div
+                      className="ap-capsule-fill"
+                      style={{ backgroundColor: color }}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${barWidth}%` }}
+                      transition={{ duration: 0.7, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
                     />
-                    <span className="ap-capsule-pct">{pct}%</span>
-                  </span>
-                </div>
-                <div className="ap-capsule-track">
-                  <motion.div
-                    className="ap-capsule-fill"
-                    style={{ backgroundColor: color }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${pct}%` }}
-                    transition={{ duration: 0.7, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                  />
+                  </div>
                 </div>
               </button>
             );
           })}
         </div>
       )}
-    </div>
+    </section>
   );
-}
-
-function formatShortDate(iso) {
-  if (!iso || iso === 'Today') return 'Today';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
