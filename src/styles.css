@@ -4155,9 +4155,20 @@ body.theme-light .sidebar-user-badge {
 }
 
 /* Light Theme Overrides */
-body.theme-light .transactions-page-wrapper {
-  background-color: var(--bg-main, #f3f4f8);
+body.theme-light .transactions-page-wrapper,
+body.theme-light .transactions-main,
+body.theme-light .gpay-txn-page {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
   color: var(--text-main, #0f172a);
+}
+
+body.theme-light .gpay-search-pill {
+  background: #ffffff;
+}
+
+body.theme-light .gpay-month-banner {
+  background: #f4f6f8;
 }
 
 body.theme-light .tx-filter-bar,
@@ -8369,7 +8380,7 @@ body.theme-dark .txn-chip.is-active {
   height: 64px;
   border-radius: 50%;
   background: #3be166;
-  color: #0b2615;
+  color: #000000;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -12991,14 +13002,14 @@ body.theme-dark .fh-next-row small {
 }
 
 /* ==========================================================================
-   Dashboard Quick Circle Shortcuts (No Outer Card, White Circle, Black Border)
+   Dashboard Quick Circle Shortcuts (Green Circle #3be166 + Black Icon)
    ========================================================================== */
 .nd-quick-card {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  padding: 6px 4px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 2px 14px;
   margin-bottom: 10px;
   border-radius: 0;
   background: transparent !important;
@@ -13029,24 +13040,27 @@ body.theme-dark .nd-quick-card {
 }
 
 .nd-quick-circle {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
   border-radius: 999px;
-  background: #ffffff !important;
+  background: #3be166 !important;
+  color: #000000 !important;
   border: none !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  box-shadow: 0 8px 20px rgba(59, 225, 102, 0.24);
+  transition: transform 0.16s ease, background-color 0.15s ease, box-shadow 0.16s ease;
 }
 
 .nd-quick-item:hover .nd-quick-circle {
+  background: #2bd358 !important;
   transform: translateY(-2px);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 22px rgba(59, 225, 102, 0.34);
 }
 
 .nd-quick-label {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-main);
   text-align: center;

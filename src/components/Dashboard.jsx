@@ -13,6 +13,7 @@ import {
   Repeat,
   PiggyBank,
   HeartPulse,
+  Calendar,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import CategoryIcon, { getCategoryColor } from './CategoryIcon';
@@ -296,12 +297,13 @@ export default function Dashboard() {
       <section className="nd-sheet">
         <span className="nd-sheet-handle" aria-hidden="true" />
 
-        {/* Quick Circle Shortcuts Card: Subscriptions, Money Jar, Health Score */}
+        {/* Quick Circle Shortcuts: Subscriptions, Money Jar, Health Score, Calendar */}
         <div className="nd-quick-card" aria-label="Quick features">
           {[
-            { id: 'subs', label: t('Subscriptions'), icon: Repeat, color: '#8b5cf6', onClick: () => navigateTo('subscriptions', '/subscriptions') },
-            { id: 'jars', label: t('Money Jar'), icon: PiggyBank, color: '#d9a03b', onClick: () => navigateTo('jars', '/jars') },
-            { id: 'health', label: t('Health Score'), icon: HeartPulse, color: '#10b981', onClick: () => navigateTo('health', '/health') },
+            { id: 'subs', label: t('Subscriptions'), icon: Repeat, onClick: () => navigateTo('subscriptions', '/subscriptions') },
+            { id: 'jars', label: t('Money Jar'), icon: PiggyBank, onClick: () => navigateTo('jars', '/jars') },
+            { id: 'health', label: t('Health Score'), icon: HeartPulse, onClick: () => navigateTo('health', '/health') },
+            { id: 'calendar', label: t('Calendar'), icon: Calendar, onClick: () => navigateTo('nospend', '/no-spend') },
           ].map((item) => {
             const IconComp = item.icon;
             return (
@@ -312,13 +314,8 @@ export default function Dashboard() {
                 whileTap={{ scale: 0.93 }}
                 onClick={item.onClick}
               >
-                <span
-                  className="nd-quick-circle"
-                  style={{
-                    color: item.color,
-                  }}
-                >
-                  <IconComp size={20} strokeWidth={2.1} />
+                <span className="nd-quick-circle">
+                  <IconComp size={22} strokeWidth={2.1} />
                 </span>
                 <span className="nd-quick-label">{item.label}</span>
               </motion.button>
