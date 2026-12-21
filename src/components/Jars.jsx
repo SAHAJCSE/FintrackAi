@@ -105,6 +105,7 @@ export default function Jars() {
     }
     applyDeposit(check.value);
     setCustomAmount('');
+    setShowAddPanel(false);
   };
 
   const handleCreateJar = (e) => {
@@ -390,64 +391,10 @@ export default function Jars() {
                 <button
                   type="button"
                   className="mj-primary-btn"
-                  onClick={() => setShowAddPanel((v) => !v)}
+                  onClick={() => setShowAddPanel(true)}
                 >
-                  {showAddPanel ? 'Hide Deposit Options' : 'Add Money'}
+                  Add Money
                 </button>
-
-                <AnimatePresence>
-                  {showAddPanel && (
-                    <motion.div
-                      className="mj-deposit-drawer"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22 }}
-                    >
-                      <div className="mj-quick-chips">
-                        {QUICK_AMOUNTS.map((amt) => (
-                          <button
-                            key={amt}
-                            type="button"
-                            className="mj-chip-btn"
-                            onClick={() => applyDeposit(amt)}
-                          >
-                            +{formatCurrency(amt, currency)}
-                          </button>
-                        ))}
-                      </div>
-
-                      <form className="mj-custom-form" onSubmit={handleCustomSubmit} noValidate>
-                        <input
-                          type="number"
-                          min="1"
-                          step="any"
-                          placeholder="Enter custom amount"
-                          value={customAmount}
-                          onChange={(e) => setCustomAmount(e.target.value)}
-                          aria-label="Custom deposit amount"
-                        />
-                        <button type="submit" className="mj-custom-submit">
-                          Drop In
-                        </button>
-                      </form>
-
-                      <div className="mj-withdraw-row">
-                        <button
-                          type="button"
-                          className="mj-text-btn"
-                          onClick={() => applyDeposit(-500)}
-                          disabled={saved <= 0}
-                        >
-                          Withdraw {formatCurrency(500, currency)}
-                        </button>
-                        <span className="mj-text-btn" style={{ cursor: 'default' }}>
-                          {formatCurrency(Math.max(0, target - saved), currency)} left
-                        </span>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
               </>
             )}
           </section>
@@ -514,6 +461,91 @@ export default function Jars() {
             </div>
           </section>
         )}
+        {/* Add Money Modal Popup */}
+        <AnimatePresence>
+          {showAddPanel && activeJar && (
+            <motion.div
+              className="mj-modal-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowAddPanel(false)}
+            >
+              <motion.div
+                className="mj-modal-dialog"
+                initial={{ opacity: 0, scale: 0.94, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 20 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Add money to ${activeJar.name}`}
+              >
+                <div className="mj-modal-head">
+                  <h2>Add to {activeJar.name}</h2>
+                  <button
+                    type="button"
+                    className="mj-modal-close"
+                    onClick={() => setShowAddPanel(false)}
+                    aria-label="Close modal"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="mj-quick-chips">
+                  {QUICK_AMOUNTS.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      className="mj-chip-btn"
+                      onClick={() => {
+                        applyDeposit(amt);
+                        setShowAddPanel(false);
+                      }}
+                    >
+                      +{formatCurrency(amt, currency)}
+                    </button>
+                  ))}
+                </div>
+
+                <form className="mj-custom-form" onSubmit={handleCustomSubmit} noValidate>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    placeholder="Enter custom amount"
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    aria-label="Custom deposit amount"
+                    autoFocus
+                  />
+                  <button type="submit" className="mj-custom-submit">
+                    Drop In
+                  </button>
+                </form>
+
+                <div className="mj-withdraw-row">
+                  <button
+                    type="button"
+                    className="mj-text-btn"
+                    onClick={() => {
+                      applyDeposit(-500);
+                      setShowAddPanel(false);
+                    }}
+                    disabled={saved <= 0}
+                  >
+                    Withdraw {formatCurrency(500, currency)}
+                  </button>
+                  <span className="mj-text-btn" style={{ cursor: 'default' }}>
+                    {formatCurrency(Math.max(0, target - saved), currency)} left
+                  </span>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

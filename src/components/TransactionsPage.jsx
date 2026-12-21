@@ -10,6 +10,8 @@ import {
   Download,
   RotateCcw,
   Trash2,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import VoiceTransactionModal from './VoiceTransactionModal';
@@ -78,6 +80,7 @@ export default function TransactionsPage({ onBackToDashboard }) {
     transactions = [],
     onboarding,
     openAddExpense,
+    updateTransaction,
     deleteTransaction,
     navigateTo,
     showToast,
@@ -90,6 +93,14 @@ export default function TransactionsPage({ onBackToDashboard }) {
   const [openDropdown, setOpenDropdown] = useState(null); // 'status' | 'category' | 'date' | 'more' | null
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState(null);
+  const [isEditingTx, setIsEditingTx] = useState(false);
+  const [editForm, setEditForm] = useState({
+    merchant: '',
+    amount: '',
+    category: 'Food',
+    date: '',
+    type: 'expense',
+  });
 
   const toolbarRef = useRef(null);
   const currency = onboarding?.currency || 'INR';
@@ -211,6 +222,41 @@ export default function TransactionsPage({ onBackToDashboard }) {
   const handleBack = () => {
     if (onBackToDashboard) onBackToDashboard();
     else navigateTo('dashboard', '/dashboard');
+  };
+
+  const openTxDetails = (tx) => {
+    const amt = Number(tx.amount) || 0;
+    const d = parseDate(tx);
+    setSelectedTx(tx);
+    setIsEditingTx(false);
+    setEditForm({
+      merchant: String(tx.merchant || ''),
+      amount: String(Math.abs(amt)),
+      category: String(tx.category || (amt > 0 ? 'Income' : 'Food')),
+      date: d.toISOString().split('T')[0],
+      type: amt > 0 ? 'income' : 'expense',
+    });
+  };
+
+  const handleSaveEdit = (e) => {
+    e.preventDefault();
+    if (!selectedTx) return;
+    const num = Number(editForm.amount);
+    if (!Number.isFinite(num) || num <= 0) {
+      showToast?.('Enter a valid amount greater than 0.', 'error');
+      return;
+    }
+    const cleanMerchant = editForm.merchant.trim() || editForm.category || 'Transaction';
+    const signedAmount = editForm.type === 'income' ? Math.abs(num) : -Math.abs(num);
+    updateTransaction?.(selectedTx.id, {
+      merchant: cleanMerchant,
+      amount: signedAmount,
+      category: editForm.category || 'Others',
+      date: editForm.date || parseDate(selectedTx).toISOString().split('T')[0],
+    });
+    showToast?.('Transaction updated!', 'success');
+    setSelectedTx(null);
+    setIsEditingTx(false);
   };
 
   const statusLabel =
@@ -500,7 +546,7 @@ export default function TransactionsPage({ onBackToDashboard }) {
                       key={tx.id}
                       type="button"
                       className="gpay-tx-row"
-                      onClick={() => setSelectedTx(tx)}
+                      onClick={() => openTxDetails(tx)}
                     >
                       <span
                         className="gpay-tx-avatar"
@@ -574,42 +620,151 @@ export default function TransactionsPage({ onBackToDashboard }) {
                 </button>
               </div>
 
-              <div className="gpay-detail-body">
-                <div className="gpay-detail-row">
-                  <span>Amount</span>
-                  <strong className={Number(selectedTx.amount) > 0 ? 'is-in' : ''}>
-                    {Number(selectedTx.amount) > 0 ? '+ ' : ''}
-                    {formatMoney(selectedTx.amount, currency)}
-                  </strong>
-                </div>
-                <div className="gpay-detail-row">
-                  <span>Date</span>
-                  <strong>
-                    {parseDate(selectedTx).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'long',
-                      year: 'numeric',
-                    })}
-                  </strong>
-                </div>
-                <div className="gpay-detail-row">
-                  <span>Type</span>
-                  <strong>{Number(selectedTx.amount) > 0 ? 'Income' : 'Expense'}</strong>
-                </div>
-              </div>
+              {isEditingTx ? (
+                <form className="gpay-edit-form" onSubmit={handleSaveEdit}>
+                  <div className="gpay-type-seg" role="group" aria-label="Transaction type">
+                    <button
+                      type="button"
+                      className={editForm.type === 'expense' ? 'is-active' : ''}
+                      onClick={() => setEditForm((p) => ({ ...p, type: 'expense' }))}
+                    >
+                      Expense
+                    </button>
+                    <button
+                      type="button"
+                      className={editForm.type === 'income' ? 'is-active' : ''}
+                      onClick={() => setEditForm((p) => ({ ...p, type: 'income' }))}
+                    >
+                      Income
+                    </button>
+                  </div>
 
-              <button
-                type="button"
-                className="gpay-detail-delete"
-                onClick={() => {
-                  deleteTransaction?.(selectedTx.id);
-                  showToast?.('Transaction deleted', 'info');
-                  setSelectedTx(null);
-                }}
-              >
-                <Trash2 size={16} />
-                <span>Delete Transaction</span>
-              </button>
+                  <label>
+                    Merchant / Description
+                    <input
+                      type="text"
+                      value={editForm.merchant}
+                      onChange={(e) => setEditForm((p) => ({ ...p, merchant: e.target.value }))}
+                      placeholder="e.g. Coffee, Salary"
+                      required
+                    />
+                  </label>
+
+                  <div className="gpay-edit-row">
+                    <label>
+                      Amount
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={editForm.amount}
+                        onChange={(e) => setEditForm((p) => ({ ...p, amount: e.target.value }))}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Date
+                      <input
+                        type="date"
+                        value={editForm.date}
+                        onChange={(e) => setEditForm((p) => ({ ...p, date: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+
+                  <label>
+                    Category
+                    <select
+                      value={editForm.category}
+                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
+                    >
+                      {Array.from(
+                        new Set([
+                          'Food',
+                          'Groceries',
+                          'Transport',
+                          'Shopping',
+                          'Bills',
+                          'Entertainment',
+                          'Health',
+                          'Utilities',
+                          'Income',
+                          'Savings',
+                          'Others',
+                          ...categories,
+                        ])
+                      ).map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="gpay-detail-actions">
+                    <button
+                      type="button"
+                      className="gpay-detail-edit-btn"
+                      onClick={() => setIsEditingTx(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="gpay-detail-save-btn">
+                      <Check size={16} />
+                      <span>Save</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="gpay-detail-body">
+                    <div className="gpay-detail-row">
+                      <span>Amount</span>
+                      <strong className={Number(selectedTx.amount) > 0 ? 'is-in' : ''}>
+                        {Number(selectedTx.amount) > 0 ? '+ ' : ''}
+                        {formatMoney(selectedTx.amount, currency)}
+                      </strong>
+                    </div>
+                    <div className="gpay-detail-row">
+                      <span>Date</span>
+                      <strong>
+                        {parseDate(selectedTx).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        })}
+                      </strong>
+                    </div>
+                    <div className="gpay-detail-row">
+                      <span>Type</span>
+                      <strong>{Number(selectedTx.amount) > 0 ? 'Income' : 'Expense'}</strong>
+                    </div>
+                  </div>
+
+                  <div className="gpay-detail-actions">
+                    <button
+                      type="button"
+                      className="gpay-detail-edit-btn"
+                      onClick={() => setIsEditingTx(true)}
+                    >
+                      <Pencil size={15} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="gpay-detail-delete"
+                      onClick={() => {
+                        deleteTransaction?.(selectedTx.id);
+                        showToast?.('Transaction deleted', 'info');
+                        setSelectedTx(null);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}

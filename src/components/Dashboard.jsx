@@ -203,10 +203,16 @@ export default function Dashboard() {
               onChange={handleAvatarUpload}
               style={{ display: 'none' }}
             />
-            <div className="nd-greeting">
+            <button
+              type="button"
+              className="nd-greeting"
+              onClick={() => navigateTo('profile', '/profile')}
+              style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+              aria-label="Open profile page"
+            >
               <h1 className="nd-name">Hey, {firstName}</h1>
               <p className="nd-sub">{t('Welcome back')}</p>
-            </div>
+            </button>
           </div>
 
           <button

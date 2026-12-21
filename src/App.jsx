@@ -23,6 +23,7 @@ import MobileBottomNav from './components/MobileBottomNav';
 import StatisticsPage from './components/StatisticsPage';
 import ProfilePage from './components/ProfilePage';
 import PinLockGate from './components/PinLockGate';
+import { OfflineIndicator } from './components/PWAControls';
 import SwipeTabPager, { SWIPE_TAB_ORDER } from './components/SwipeTabPager';
 
 const REDIRECTS = [
@@ -126,6 +127,7 @@ function App() {
     <>
       <ToastContainer />
       <PinLockGate />
+      <OfflineIndicator />
       {isAddExpenseOpen && <AddExpense onClose={closeAddExpense} defaultCategory={addExpenseDefaultCategory} />}
 
       {isSwipeTabRoute && isLoggedIn ? (

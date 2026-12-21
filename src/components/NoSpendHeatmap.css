@@ -179,15 +179,21 @@
 
 /* ---------- Circular Monthly Calendar ---------- */
 .ac2-calendar-card {
+  width: 100%;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 12px;
 }
 
 .ac2-weekdays {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   text-align: center;
+  justify-items: center;
+  align-items: center;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--ac2-muted);
@@ -195,20 +201,24 @@
 }
 
 .ac2-days-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 9px 6px;
   justify-items: center;
+  align-items: center;
 }
 
 .ac2-day-spacer {
-  width: 42px;
-  height: 42px;
+  width: 100%;
+  max-width: 42px;
+  aspect-ratio: 1;
 }
 
 .ac2-day-btn {
-  width: 42px;
-  height: 42px;
+  width: 100%;
+  max-width: 42px;
+  aspect-ratio: 1;
   border-radius: 999px;
   border: 1.5px solid transparent;
   font-size: 0.92rem;
@@ -216,6 +226,8 @@
   display: grid;
   place-items: center;
   cursor: pointer;
+  padding: 0;
+  margin: 0 auto;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
   font-variant-numeric: tabular-nums;
 }

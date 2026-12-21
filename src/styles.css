@@ -4752,6 +4752,11 @@ body.theme-light .sidebar-mobile-close {
     overflow-x: hidden;
   }
 
+  .ns-page-wrapper,
+  .jars-page-wrapper {
+    padding: 0 !important;
+  }
+
   .main-content,
   .health-main,
   .budget-main,
@@ -13294,16 +13299,14 @@ body.theme-dark .lg-bottom-nav {
 }
 
 .gpay-filter-row {
+  position: relative;
+  z-index: 40;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
+  overflow: visible;
   padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.gpay-filter-row::-webkit-scrollbar {
-  display: none;
 }
 
 .gpay-filter-pill {
@@ -13338,13 +13341,13 @@ body.theme-dark .lg-bottom-nav {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  min-width: 175px;
+  min-width: 180px;
   padding: 6px;
   border-radius: 14px;
   background: var(--bg-card);
   border: 1px solid var(--color-border);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.35);
-  z-index: 60;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52);
+  z-index: 120;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -13654,6 +13657,111 @@ body.theme-dark .gpay-month-banner {
   justify-content: center;
   gap: 7px;
   cursor: pointer;
+}
+
+.gpay-detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.gpay-detail-edit-btn {
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid var(--color-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.gpay-detail-save-btn {
+  height: 44px;
+  border-radius: 13px;
+  border: none;
+  background: #22c55e;
+  color: #04210f;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.gpay-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gpay-edit-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.gpay-edit-form input,
+.gpay-edit-form select {
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.gpay-edit-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.gpay-type-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--bg-secondary);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+}
+
+.gpay-type-seg button {
+  height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gpay-type-seg button.is-active {
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.gpay-top-wrap {
+  position: relative;
+  z-index: 45;
 }
 
 /* ==========================================================================
@@ -14235,3 +14343,138 @@ body.theme-light .pin-lock-overlay {
 .pin-lock-logout:hover {
   color: var(--text-main);
 }
+
+/* ==========================================================================
+   PWA Install Button, iOS Guide Modal & Offline Banner (.pwa-*)
+   ========================================================================== */
+.pwa-install-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.14);
+  color: #22c55e;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.pwa-install-btn:hover {
+  background: rgba(34, 197, 94, 0.22);
+}
+
+.pwa-install-btn:active {
+  transform: scale(0.97);
+}
+
+.pwa-install-btn.is-profile {
+  width: 100%;
+  height: 48px;
+  border-radius: 16px;
+}
+
+.pwa-install-btn.is-sidebar {
+  width: calc(100% - 12px);
+  height: 40px;
+  margin: 4px 6px 8px;
+  font-size: 0.84rem;
+}
+
+.pwa-offline-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1c1102;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+}
+
+.pwa-ios-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.pwa-ios-modal {
+  width: 100%;
+  max-width: 360px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--color-border);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text-main);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.pwa-ios-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pwa-ios-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.pwa-ios-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pwa-ios-modal p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.pwa-ios-modal strong {
+  color: var(--text-main);
+}
+
+.pwa-ios-done {
+  width: 100%;
+  height: 44px;
+  border-radius: 13px;
+  border: none;
+  background: #22c55e;
+  color: #04210f;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+

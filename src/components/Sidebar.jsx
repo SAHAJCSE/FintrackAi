@@ -4,6 +4,7 @@ import { Sun, Moon } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import BrandLogo from './BrandLogo';
 import LanguageSelector from './LanguageSelector';
+import { PWAInstallButton } from './PWAControls';
 import { translate } from '../utils/i18n';
 
 const navItems = [
@@ -163,6 +164,8 @@ function Sidebar(props) {
         })}
 
         <LanguageSelector className="sidebar-language-selector" />
+
+        <PWAInstallButton className="is-sidebar" />
 
         {finance.currentUser && (
           <button

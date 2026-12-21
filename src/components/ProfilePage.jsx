@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { PinKeypadModal } from './PinLockGate';
+import { PWAInstallButton } from './PWAControls';
 
 function formatCreatedAt(dateStr) {
   if (!dateStr) return 'Recently joined';
@@ -276,6 +277,9 @@ export default function ProfilePage() {
             </div>
           )}
         </motion.section>
+
+        {/* In-App PWA Install Action (auto-hides when installed) */}
+        <PWAInstallButton className="is-profile" />
 
         {/* Logout Action */}
         <motion.button
