@@ -1,202 +1,531 @@
-import React from 'react';
-import { calculateFinancialSummary, formatCurrency } from '../utils/finance';
+import React, { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import NumberFlow from '@number-flow/react';
+import {
+  ArrowUpRight,
+  ArrowDownRight,
+  Trophy,
+  Wallet,
+  TrendingUp,
+  PieChart,
+  Repeat,
+  Users,
+  ChevronRight,
+  ShieldCheck,
+  Target,
+  Sparkles,
+} from 'lucide-react';
+import { calculateFinancialSummary, normalizeCategory } from '../utils/finance';
 import { useFinance } from '../context/FinanceContext';
 import { translate } from '../utils/i18n';
+
+function formatMoney(value, currency = 'INR') {
+  const abs = Math.abs(Number(value) || 0);
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(abs);
+  } catch {
+    return `₹${Math.round(abs).toLocaleString('en-IN')}`;
+  }
+}
+
+function clamp(n, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function RingNode({ score, color, label, active, onClick, className }) {
+  const size = 66;
+  const stroke = 5;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const dash = (clamp(score) / 100) * circ;
+
+  return (
+    <motion.button
+      type="button"
+      className={`fh-ring-node ${className} ${active ? 'is-active' : ''}`}
+      onClick={onClick}
+      whileTap={{ scale: 0.94 }}
+      aria-label={`${label} score ${score}`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="var(--fh-node-bg)"
+          stroke={color}
+          strokeOpacity="0.2"
+          strokeWidth={stroke}
+        />
+        <motion.circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${circ} ${circ}`}
+          initial={{ strokeDashoffset: circ }}
+          animate={{ strokeDashoffset: circ - dash }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <span className="fh-ring-val">{clamp(score)}</span>
+    </motion.button>
+  );
+}
 
 function FinancialHealth({ transactions: propTransactions }) {
   const finance = useFinance();
   const t = (text) => translate(text, finance.language);
+  const currency = finance.onboarding?.currency || 'INR';
   const transactions = propTransactions || finance.transactions || [];
-  const summary = calculateFinancialSummary(transactions);
+  const subscriptions = finance.subscriptions || [];
+  const budgetUsage = finance.budgetUsage || {};
+  const navigateTo = finance.navigateTo;
 
+  const summary = useMemo(() => calculateFinancialSummary(transactions), [transactions]);
   const hasTransactions = transactions.length > 0;
 
-  const savingsRate = summary.savingsRate || 0;
-  let savingsPts = 0;
-  if (hasTransactions) {
-    if (savingsRate >= 20) {
-      savingsPts = 40;
-    } else if (savingsRate > 0) {
-      savingsPts = Math.round((savingsRate / 20) * 40);
-    }
-  }
+  // Derive 4 clear pillar scores from real transaction & subscription data
+  const metrics = useMemo(() => {
+    const income = summary.totalIncome || 0;
+    const spent = summary.totalExpenses || 0;
+    const savings = Math.max(0, income - spent);
+    const savingsRate = income > 0 ? Math.round(((income - spent) / income) * 100) : 0;
+    const expenseRatio = income > 0 ? (spent / income) * 100 : hasTransactions ? 100 : 0;
 
-  const expenseRatio =
-    summary.totalIncome > 0
-      ? parseFloat(((summary.totalExpenses / summary.totalIncome) * 100).toFixed(1))
-      : hasTransactions ? 100 : 0;
-  let expensePts = 0;
-  if (hasTransactions) {
-    if (expenseRatio <= 70) {
-      expensePts = 30;
-    } else if (expenseRatio < 100) {
-      expensePts = Math.round(((100 - expenseRatio) / 30) * 30);
-    }
-  }
+    // 1. Budgeting score (Top node) — expense control vs income + over-budget categories
+    const overBudgets = Object.values(budgetUsage).filter((u) => u?.isOver).length;
+    const budgetScore = !hasTransactions
+      ? 0
+      : clamp(100 - Math.max(0, expenseRatio - 55) * 1.4 - overBudgets * 10, 12, 98);
 
-  const cashFlowPts = hasTransactions
-    ? Math.min(30, Math.max(0, summary.healthScore - savingsPts - expensePts))
-    : 0;
-  const savingsPct = savingsRate.toFixed(1);
+    // 2. Savings score (Bottom node)
+    const savingsScore = !hasTransactions
+      ? 0
+      : savingsRate >= 30
+      ? clamp(86 + (savingsRate - 30) * 0.4, 86, 98)
+      : savingsRate >= 0
+      ? clamp(38 + (savingsRate / 30) * 48, 25, 86)
+      : clamp(20 + savingsRate * 0.5, 5, 25);
+
+    // 3. Investments / Growth score (Left purple node) — looks at Investment tx + positive surplus
+    const investTotal = transactions
+      .filter((tx) => /invest|stock|mutual|sip|fd|etf/i.test(`${tx.category || ''} ${tx.merchant || ''}`))
+      .reduce((sum, tx) => sum + Math.abs(Number(tx.amount) || 0), 0);
+    const investRatio = income > 0 ? (investTotal / income) * 100 : 0;
+    const investmentsScore = !hasTransactions
+      ? 0
+      : investTotal > 0
+      ? clamp(62 + investRatio * 1.6, 58, 96)
+      : clamp(45 + Math.max(0, savingsRate) * 0.9, 30, 82);
+
+    // 4. Debt & Fixed Bills health (Right green node) — active recurring burden
+    const activeSubTotal = (Array.isArray(subscriptions) ? subscriptions : [])
+      .filter((s) => s.status !== 'Paused' && s.status !== 'Cancelled')
+      .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+    const fixedBurden = income > 0 ? (activeSubTotal / income) * 100 : 0;
+    const debtScore = !hasTransactions
+      ? 0
+      : clamp(94 - fixedBurden * 1.35 - (summary.totalBalance < 0 ? 28 : 0), 18, 98);
+
+    // Overall score weighted from real pillars (matches summary.healthScore closely)
+    const overall = !hasTransactions
+      ? 0
+      : clamp(
+          summary.healthScore ||
+            budgetScore * 0.28 + savingsScore * 0.3 + investmentsScore * 0.18 + debtScore * 0.24
+        );
+
+    // Month-over-Month net cash flow trend
+    const now = new Date();
+    const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+    let curNet = 0;
+    let prevNet = 0;
+    const catTotals = {};
+    transactions.forEach((tx) => {
+      const amt = Number(tx.amount) || 0;
+      const d = String(tx.date || '');
+      if (d.startsWith(curKey)) curNet += amt;
+      else if (d.startsWith(prevKey)) prevNet += amt;
+      if (amt < 0) {
+        const c = normalizeCategory(tx.category);
+        catTotals[c] = (catTotals[c] || 0) + Math.abs(amt);
+      }
+    });
+
+    const momPct =
+      prevNet !== 0
+        ? Math.round(((curNet - prevNet) / Math.abs(prevNet)) * 100)
+        : savingsRate;
+
+    const topCategoryEntry = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0] || null;
+
+    return {
+      overall,
+      income,
+      spent,
+      savings,
+      savingsRate,
+      expenseRatio: Math.round(expenseRatio),
+      budgetScore,
+      savingsScore,
+      investmentsScore,
+      debtScore,
+      activeSubTotal,
+      investTotal,
+      momPct,
+      hasPrevMonth: prevNet !== 0,
+      topCategory: topCategoryEntry ? { name: topCategoryEntry[0], amount: topCategoryEntry[1] } : null,
+    };
+  }, [summary, transactions, subscriptions, budgetUsage, hasTransactions]);
+
+  const [selectedPillar, setSelectedPillar] = useState('savings');
+
+  const statusLabel = !hasTransactions
+    ? 'NO DATA YET'
+    : metrics.overall >= 82
+    ? 'EXCELLENT'
+    : metrics.overall >= 65
+    ? 'VERY GOOD'
+    : metrics.overall >= 45
+    ? 'STEADY'
+    : 'NEEDS CARE';
+
+  const tierTitle = !hasTransactions
+    ? t('Start Tracking')
+    : metrics.overall >= 82
+    ? t('Top Tier')
+    : metrics.overall >= 65
+    ? t('Very Good')
+    : metrics.overall >= 45
+    ? t('Steady')
+    : t('Building');
+
+  const tierSub = !hasTransactions
+    ? t('Add your first entry')
+    : metrics.overall >= 82
+    ? `${t('Savings rate')} ${metrics.savingsRate}%`
+    : metrics.overall >= 65
+    ? t('Above average pace')
+    : t('Room to optimize');
+
+  const pillars = [
+    {
+      id: 'budget',
+      label: 'Budgeting',
+      score: metrics.budgetScore,
+      color: '#16c47f',
+      note: `${metrics.expenseRatio}% of income spent`,
+      Icon: Target,
+    },
+    {
+      id: 'investments',
+      label: 'Investments',
+      score: metrics.investmentsScore,
+      color: '#a855f7',
+      note: metrics.investTotal > 0 ? `${formatMoney(metrics.investTotal, currency)} invested` : 'Track surplus growth',
+      Icon: Sparkles,
+    },
+    {
+      id: 'debts',
+      label: 'Debts',
+      score: metrics.debtScore,
+      color: '#22c55e',
+      note: metrics.activeSubTotal > 0 ? `${formatMoney(metrics.activeSubTotal, currency)}/mo recurring` : 'Low recurring burden',
+      Icon: ShieldCheck,
+    },
+    {
+      id: 'savings',
+      label: 'Savings',
+      score: metrics.savingsScore,
+      color: '#10b981',
+      note: `${metrics.savingsRate}% savings rate`,
+      Icon: Wallet,
+    },
+  ];
+
+  const trendPositive = metrics.momPct >= 0;
 
   return (
-    <div className="health-page-content">
-      <div className="health-hero">
-        <div className="health-score">
-          <span className="health-score-number">{summary.healthScore}</span>
-          <span className="health-score-out-of">/ 100</span>
-        </div>
-        <p className={`health-badge ${!hasTransactions ? '' : summary.healthScore >= 75 ? 'text-success' : summary.healthScore >= 50 ? '' : 'text-danger'}`}>
-          {!hasTransactions ? t('No data yet') : summary.healthScore >= 75 ? t('Strong') : summary.healthScore >= 50 ? t('Moderate') : t('Needs attention')}
-        </p>
-        <p className="health-note">
-          {!hasTransactions
-            ? t('Record your first income or expense to see your financial health score.')
-            : summary.healthScore >= 75
-            ? t('Strong — savings and cash flow look healthy.')
-            : summary.healthScore >= 50
-            ? t('Moderate — monitor your dining and discretionary expenses.')
-            : t('Caution — expenses exceed target budget thresholds.')}
-        </p>
-      </div>
+    <div className="fh-page">
+      {/* Decorative soft ambient blobs (matches reference mint aura) */}
+      <div className="fh-bg-blob fh-blob-1" aria-hidden="true" />
+      <div className="fh-bg-blob fh-blob-2" aria-hidden="true" />
 
-      <div className="health-progress">
-        <div className="progress-bar-container">
-          <div
-            className="progress-bar-fill"
-            style={{ width: `${!hasTransactions ? 0 : Math.min(Math.max(summary.healthScore, 5), 100)}%` }}
+      <div className="fh-shell">
+        {/* Status headline only — top "FINANCIAL HEALTH SCORE" heading removed per request */}
+        <motion.div
+          className="fh-status-head"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+        >
+          <span className="fh-status-text">{t(statusLabel)}</span>
+        </motion.div>
+
+        {/* Orbital Radial Score Constellation */}
+        <section className="fh-orbit-stage" aria-label="Health score constellation">
+          {/* Decorative glowing pastel bubbles */}
+          <span className="fh-dot fh-dot-1" aria-hidden="true" />
+          <span className="fh-dot fh-dot-2" aria-hidden="true" />
+          <span className="fh-dot fh-dot-3" aria-hidden="true" />
+          <span className="fh-dot fh-dot-4" aria-hidden="true" />
+          <span className="fh-dot fh-dot-5" aria-hidden="true" />
+          <span className="fh-dot fh-dot-6" aria-hidden="true" />
+          <span className="fh-dot fh-dot-7" aria-hidden="true" />
+          <span className="fh-dot fh-dot-8" aria-hidden="true" />
+          <span className="fh-dot fh-dot-9" aria-hidden="true" />
+          <span className="fh-dot fh-dot-10" aria-hidden="true" />
+          <span className="fh-dot fh-dot-11" aria-hidden="true" />
+          <span className="fh-dot fh-dot-12" aria-hidden="true" />
+
+          {/* Curved Arc Labels matching reference image */}
+          <svg className="fh-arc-svg" viewBox="0 0 340 340" aria-hidden="true">
+            <defs>
+              <path id="fhArcLeft" d="M 52 246 A 136 136 0 0 1 52 94" />
+              <path id="fhArcRight" d="M 288 94 A 136 136 0 0 1 288 246" />
+              <path id="fhArcBottom" d="M 88 294 A 136 136 0 0 0 252 294" />
+            </defs>
+            <text className="fh-arc-label">
+              <textPath href="#fhArcLeft" startOffset="50%" textAnchor="middle">
+                INVESTMENTS
+              </textPath>
+            </text>
+            <text className="fh-arc-label">
+              <textPath href="#fhArcRight" startOffset="50%" textAnchor="middle">
+                DEBTS
+              </textPath>
+            </text>
+            <text className="fh-arc-label">
+              <textPath href="#fhArcBottom" startOffset="50%" textAnchor="middle">
+                SAVINGS
+              </textPath>
+            </text>
+          </svg>
+
+          {/* Center Score */}
+          <div className="fh-center-score">
+            <span className="fh-big-num">
+              <NumberFlow value={metrics.overall} />
+            </span>
+            <span className="fh-out-of">/100</span>
+          </div>
+
+          {/* 4 Orbital Progress Ring Nodes */}
+          <RingNode
+            score={metrics.budgetScore}
+            color="#16c47f"
+            label="Budgeting"
+            active={selectedPillar === 'budget'}
+            onClick={() => setSelectedPillar('budget')}
+            className="is-top"
           />
-        </div>
-      </div>
+          <RingNode
+            score={metrics.investmentsScore}
+            color="#a855f7"
+            label="Investments"
+            active={selectedPillar === 'investments'}
+            onClick={() => setSelectedPillar('investments')}
+            className="is-left"
+          />
+          <RingNode
+            score={metrics.debtScore}
+            color="#22c55e"
+            label="Debts"
+            active={selectedPillar === 'debts'}
+            onClick={() => setSelectedPillar('debts')}
+            className="is-right"
+          />
+          <RingNode
+            score={metrics.savingsScore}
+            color="#10b981"
+            label="Savings"
+            active={selectedPillar === 'savings'}
+            onClick={() => setSelectedPillar('savings')}
+            className="is-bottom"
+          />
+        </section>
 
-      <div className="health-grid">
-        <div className="health-card">
-          <p className="health-card-label">{t('Money in')}</p>
-          <p className="health-card-value text-success">
-            {formatCurrency(summary.totalIncome, true)}
-          </p>
-        </div>
+        {/* Split Trend + Trophy Banner (matches reference horizontal pill card) */}
+        <motion.section
+          className="fh-banner"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, delay: 0.08 }}
+        >
+          <div className="fh-banner-half">
+            <span className={`fh-banner-icon ${trendPositive ? 'is-up' : 'is-down'}`}>
+              {trendPositive ? <ArrowUpRight size={22} strokeWidth={2.6} /> : <ArrowDownRight size={22} strokeWidth={2.6} />}
+            </span>
+            <div className="fh-banner-copy">
+              <strong className={trendPositive ? 'is-pos' : 'is-neg'}>
+                {metrics.momPct > 0 ? '+' : ''}
+                {metrics.momPct}% {metrics.hasPrevMonth ? 'MoM' : 'Saved'}
+              </strong>
+              <span>
+                {!hasTransactions
+                  ? t('Log entries to unlock trend')
+                  : trendPositive
+                  ? t('Your finances are improving!')
+                  : t('Watch recent spending')}
+              </span>
+            </div>
+          </div>
 
-        <div className="health-card">
-          <p className="health-card-label">{t('Money out')}</p>
-          <p className="health-card-value text-danger">
-            {formatCurrency(-summary.totalExpenses, true)}
-          </p>
-        </div>
+          <span className="fh-banner-divider" aria-hidden="true" />
 
-        <div className="health-card">
-          <p className="health-card-label">{t('Savings rate')}</p>
-          <p className="health-card-value">{summary.savingsRate}%</p>
-        </div>
+          <div className="fh-banner-half is-right">
+            <div className="fh-banner-copy">
+              <strong>{tierTitle}</strong>
+              <span>{tierSub}</span>
+            </div>
+            <span className="fh-banner-icon is-trophy">
+              <Trophy size={20} strokeWidth={2.2} />
+            </span>
+          </div>
+        </motion.section>
 
-        <div className="health-card">
-          <p className="health-card-label">{t('Net Cash Flow')}</p>
-          <p
-            className={`health-card-value ${
-              summary.totalBalance >= 0 ? 'text-success' : 'text-danger'
-            }`}
+        {/* 2-Column KPI Cards (matches reference bottom row) */}
+        <section className="fh-kpi-row">
+          <div className="fh-kpi-card">
+            <div className="fh-kpi-top">
+              <span className="fh-kpi-badge">
+                <Wallet size={18} strokeWidth={2.2} />
+              </span>
+              <span className="fh-kpi-label">{t('Total Spending')}</span>
+            </div>
+            <strong className="fh-kpi-value">{formatMoney(metrics.spent, currency)}</strong>
+          </div>
+
+          <div className="fh-kpi-card">
+            <div className="fh-kpi-top">
+              <span className="fh-kpi-badge">
+                <TrendingUp size={18} strokeWidth={2.2} />
+              </span>
+              <span className="fh-kpi-label">{t('Total Savings')}</span>
+            </div>
+            <strong className="fh-kpi-value">{formatMoney(metrics.savings, currency)}</strong>
+          </div>
+        </section>
+
+        {/* Structured Cash Flow Strip */}
+        <section className="fh-mini-strip">
+          <div>
+            <span>{t('Income')}</span>
+            <strong>{formatMoney(metrics.income, currency)}</strong>
+          </div>
+          <div>
+            <span>{t('Net Flow')}</span>
+            <strong className={summary.totalBalance >= 0 ? 'is-pos' : 'is-neg'}>
+              {summary.totalBalance >= 0 ? '+' : '-'}
+              {formatMoney(summary.totalBalance, currency)}
+            </strong>
+          </div>
+          <div>
+            <span>{t('Top Spend')}</span>
+            <strong>{metrics.topCategory ? metrics.topCategory.name : '—'}</strong>
+          </div>
+        </section>
+
+        {/* Structured 2x2 Pillar Breakdown */}
+        <section className="fh-pillars-grid" aria-label="Score breakdown">
+          {pillars.map((p) => {
+            const Icon = p.Icon;
+            const active = selectedPillar === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`fh-pillar-card ${active ? 'is-active' : ''}`}
+                onClick={() => setSelectedPillar(p.id)}
+              >
+                <div className="fh-pillar-head">
+                  <span
+                    className="fh-pillar-icon"
+                    style={{ background: `${p.color}20`, color: p.color }}
+                  >
+                    <Icon size={16} strokeWidth={2.2} />
+                  </span>
+                  <strong className="fh-pillar-score" style={{ color: p.color }}>
+                    {p.score}
+                  </strong>
+                </div>
+                <span className="fh-pillar-name">{t(p.label)}</span>
+                <div className="fh-pillar-bar">
+                  <span style={{ width: `${p.score}%`, background: p.color }} />
+                </div>
+                <small className="fh-pillar-note">{p.note}</small>
+              </button>
+            );
+          })}
+        </section>
+
+        {/* Quick Structured Next Steps */}
+        <section className="fh-next-list">
+          <button
+            type="button"
+            className="fh-next-row"
+            onClick={() => navigateTo?.('statistics', '/statistics')}
           >
-            {formatCurrency(summary.totalBalance, true)}
-          </p>
-        </div>
-      </div>
-
-      <div className="health-section-card">
-        <div className="health-section-header">
-          <h3 className="health-section-title">
-            {t('Score Breakdown (How 100 Points is Calculated)')}
-          </h3>
-          <p className="health-section-subtitle">
-            {t('Transparent point distribution based on your live financial health')}
-          </p>
-        </div>
-
-        <div className="health-breakdown-list">
-          <div className="health-breakdown-item">
-            <div className="health-breakdown-top">
-              <span className="health-breakdown-name">{t('1. Savings Rate (Max 40 pts)')}</span>
-              <span className="health-breakdown-pts">{savingsPts} / 40 pts</span>
-            </div>
-            <div className="health-breakdown-bar-bg">
-              <div
-                className="health-breakdown-bar-fill"
-                style={{ width: `${Math.min(100, Math.max(0, (savingsPts / 40) * 100))}%` }}
-              />
-            </div>
-            <span className="health-breakdown-note">
-              You save {savingsPct}% of your income (Target: &gt;20%)
+            <span className="fh-next-icon" style={{ background: 'rgba(59, 130, 246, 0.14)', color: '#3b82f6' }}>
+              <PieChart size={18} />
             </span>
-          </div>
+            <div>
+              <strong>{t('Review Category Spending')}</strong>
+              <small>
+                {metrics.topCategory
+                  ? `${metrics.topCategory.name}: ${formatMoney(metrics.topCategory.amount, currency)}`
+                  : t('See where every rupee goes')}
+              </small>
+            </div>
+            <ChevronRight size={17} className="fh-next-arrow" />
+          </button>
 
-          <div className="health-breakdown-item">
-            <div className="health-breakdown-top">
-              <span className="health-breakdown-name">{t('2. Expense Control (Max 30 pts)')}</span>
-              <span className="health-breakdown-pts">{expensePts} / 30 pts</span>
-            </div>
-            <div className="health-breakdown-bar-bg">
-              <div
-                className="health-breakdown-bar-fill"
-                style={{ width: `${Math.min(100, Math.max(0, (expensePts / 30) * 100))}%` }}
-              />
-            </div>
-            <span className="health-breakdown-note">
-              Expenses are {expenseRatio}% of income (Target: &lt;70%)
+          <button
+            type="button"
+            className="fh-next-row"
+            onClick={() => navigateTo?.('subscriptions', '/subscriptions')}
+          >
+            <span className="fh-next-icon" style={{ background: 'rgba(168, 85, 247, 0.14)', color: '#a855f7' }}>
+              <Repeat size={18} />
             </span>
-          </div>
+            <div>
+              <strong>{t('Check Recurring Subscriptions')}</strong>
+              <small>
+                {metrics.activeSubTotal > 0
+                  ? `${formatMoney(metrics.activeSubTotal, currency)}/mo active`
+                  : t('Spot unused monthly plans')}
+              </small>
+            </div>
+            <ChevronRight size={17} className="fh-next-arrow" />
+          </button>
 
-          <div className="health-breakdown-item">
-            <div className="health-breakdown-top">
-              <span className="health-breakdown-name">{t('3. Cash Flow Stability (Max 30 pts)')}</span>
-              <span className="health-breakdown-pts">{cashFlowPts} / 30 pts</span>
-            </div>
-            <div className="health-breakdown-bar-bg">
-              <div
-                className="health-breakdown-bar-fill"
-                style={{ width: `${Math.min(100, Math.max(0, (cashFlowPts / 30) * 100))}%` }}
-              />
-            </div>
-            <span className="health-breakdown-note">
-              Net cash buffer of {formatCurrency(summary.totalBalance, true)}
+          <button
+            type="button"
+            className="fh-next-row"
+            onClick={() => navigateTo?.('split', '/split')}
+          >
+            <span className="fh-next-icon" style={{ background: 'rgba(22, 196, 127, 0.14)', color: '#16c47f' }}>
+              <Users size={18} />
             </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="health-tips-card">
-        <div className="health-section-header">
-          <h3 className="health-section-title">
-            {t('How to Improve Your Score to 90+')}
-          </h3>
-          <p className="health-section-subtitle">
-            Actionable optimization steps to reach top-tier financial resilience
-          </p>
-        </div>
-
-        <div className="health-tips-grid">
-          <div className="health-tip-card">
-            <span className="health-tip-badge">+8 pts</span>
-            <h4 className="health-tip-title">{t('Track Daily Expenses Consistently')}</h4>
-            <p className="health-tip-desc">
-              Log transactions for 7 days straight to improve budget accuracy.
-            </p>
-          </div>
-
-          <div className="health-tip-card">
-            <span className="health-tip-badge">+10 pts</span>
-            <h4 className="health-tip-title">{t('Cut Unused Subscriptions')}</h4>
-            <p className="health-tip-desc">
-              Review recurring monthly bills to boost your net cash flow.
-            </p>
-          </div>
-
-          <div className="health-tip-card">
-            <span className="health-tip-badge">+5 pts</span>
-            <h4 className="health-tip-title">{t('Maintain 20%+ Savings Rate')}</h4>
-            <p className="health-tip-desc">
-              Keep your monthly Money Out below 80% of Money In.
-            </p>
-          </div>
-        </div>
+            <div>
+              <strong>{t('Split Shared Bills')}</strong>
+              <small>{t('Keep group expenses balanced')}</small>
+            </div>
+            <ChevronRight size={17} className="fh-next-arrow" />
+          </button>
+        </section>
       </div>
     </div>
   );

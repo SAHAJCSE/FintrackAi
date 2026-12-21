@@ -26,7 +26,8 @@ import {
 import { normalizeCategory } from '../utils/finance';
 import { useFinance } from '../context/FinanceContext';
 import { translate } from '../utils/i18n';
-import { EmeraldAuroraBg, EnergyOrb, VoiceWaveRibbon } from './CoachVisuals';
+import { EmeraldAuroraBg, VoiceWaveRibbon } from './CoachVisuals';
+import SignalOrb from './SignalOrb';
 
 function formatMoney(value, currency = 'INR') {
   const num = Number(value) || 0;
@@ -499,7 +500,13 @@ export default function AiCoach({ transactions: propTx }) {
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <EnergyOrb size={210} state={orbState} mode={visualMode} />
+                  <SignalOrb
+                    state={orbState}
+                    size={204}
+                    color="#00ff0f"
+                    highlight="#00ffaa"
+                    intensity={1.2}
+                  />
                 </motion.div>
 
                 <p className="ac-hero-sub">{t("Hi, I'm FinTrack!")}</p>
@@ -512,7 +519,14 @@ export default function AiCoach({ transactions: propTx }) {
             ) : (
               <div className="ac-chat-area">
                 <div className="ac-mini-orb-bar">
-                  <EnergyOrb size={46} state={orbState} mode={visualMode} />
+                  <SignalOrb
+                    state={orbState}
+                    size={42}
+                    color="#00ff0f"
+                    highlight="#00ffaa"
+                    intensity={1.2}
+                    followPointer={false}
+                  />
                   <span>{isThinking ? t('Thinking…') : isSpeaking ? t('Speaking…') : t('FinTrack AI Coach')}</span>
                 </div>
 

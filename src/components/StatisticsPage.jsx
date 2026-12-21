@@ -3,41 +3,10 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { normalizeCategory } from '../utils/finance';
+import { getCategoryColor } from './CategoryIcon';
 
-const SEGMENT_COLORS = {
-  Rent: '#93c5fd',
-  Home: '#93c5fd',
-  Food: '#fb923c',
-  Groceries: '#86efac',
-  Education: '#4ade80',
-  Entertainment: '#c084fc',
-  Bills: '#e9f38b',
-  Utilities: '#e9f38b',
-  Services: '#e9f38b',
-  Health: '#86efac',
-  Transport: '#818cf8',
-  Shopping: '#f87171',
-  Personal: '#f472b6',
-  Emergency: '#fbbf24',
-  Hospital: '#2dd4bf',
-  Income: '#4ade80',
-  Salary: '#4ade80',
-  Others: '#6b7280',
-};
-
-const FALLBACK_PALETTE = [
-  '#93c5fd',
-  '#fb923c',
-  '#c084fc',
-  '#e9f38b',
-  '#86efac',
-  '#818cf8',
-  '#f87171',
-  '#6b7280',
-];
-
-function getColor(cat, idx = 0) {
-  return SEGMENT_COLORS[cat] || FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length];
+function getColor(cat) {
+  return getCategoryColor(cat);
 }
 
 function getCurrencySymbol(currency = 'INR') {

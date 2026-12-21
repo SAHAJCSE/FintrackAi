@@ -49,6 +49,7 @@ import {
   validateDate,
   validateRequiredText,
 } from '../utils/validation';
+import { getCategoryColor } from './CategoryIcon';
 
 const CUSTOM_CATS_KEY = 'fintrack_custom_categories_v1';
 
@@ -398,6 +399,7 @@ function AddExpense({ onClose, defaultCategory }) {
               >
                 {categories.map(({ id, label, Icon }) => {
                   const isSelected = selectedCategory === id;
+                  const catColor = getCategoryColor(id);
                   return (
                     <button
                       key={id}
@@ -405,8 +407,19 @@ function AddExpense({ onClose, defaultCategory }) {
                       className={`ae-cat-item ${isSelected ? 'is-selected' : ''}`}
                       onClick={() => handleSelectCategory(id)}
                     >
-                      <span className="ae-cat-circle">
-                        <Icon size={24} strokeWidth={1.7} />
+                      <span
+                        className="ae-cat-circle"
+                        style={
+                          isSelected
+                            ? { background: catColor, borderColor: catColor, color: '#ffffff' }
+                            : {
+                                background: `${catColor}1f`,
+                                borderColor: `${catColor}40`,
+                                color: catColor,
+                              }
+                        }
+                      >
+                        <Icon size={24} strokeWidth={1.85} />
                       </span>
                       <span className="ae-cat-label">{t(label)}</span>
                     </button>
