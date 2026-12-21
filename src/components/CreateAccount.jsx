@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import '../login.css';
-import LanguageSelector from './LanguageSelector';
+import BrandLogo from './BrandLogo';
 import { translate } from '../utils/i18n';
+import '../login.css';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BACK_BTN_STYLE = {
-  background: 'none', border: 'none', color: 'var(--text-muted)',
-  fontSize: '13px', cursor: 'pointer', display: 'flex',
-  alignItems: 'center', gap: '6px', marginBottom: '16px', padding: '4px 0',
-};
 
 function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   const finance = useFinance();
@@ -20,14 +15,12 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
   });
   const goHome = onBackToHome || (() => finance.navigateTo('home', '/'));
 
-  // Keep all input fields in one simple state object
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
-  const isDark = finance.theme === 'dark';
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -50,37 +43,32 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
       setLoading(false);
       if (!result.success) return setError(t(result.error));
       if (onLogin) onLogin(result.user);
-    }, 300);
+    }, 240);
   };
 
   return (
     <div className="login-root">
-      <div className="login-bg">
-        <div className="orb orb-1" />
-        <div className="orb orb-2" />
-        <div className="orb orb-3" />
-      </div>
-
       <div className="login-wrapper">
-        {/* Left branding panel */}
+        {/* Left mint branding panel */}
         <aside className="login-brand-panel">
           <div className="brand-content">
-            <div className="brand-logo"><span>FT</span></div>
-            <h1 className="brand-title">FinTrack AI</h1>
+            <button type="button" className="auth-brand-home" onClick={goHome}>
+              <BrandLogo size="lg" variant="badge" />
+            </button>
+            <h1 className="brand-title">{t("Let's get to know you better!")}</h1>
             <p className="brand-tagline">
-              Create your free account to track, predict, and grow your wealth with AI.
+              {t('Create your free account, then answer a few quick questions to personalize your dashboard.')}
             </p>
-            <div className="brand-testimonial">
-              <p className="testimonial-quote">
-                "FinTrack AI gave me complete visibility over my personal finances from day one."
-              </p>
-              <div className="testimonial-author">
-                <div className="testimonial-avatar">A</div>
-                <div>
-                  <p className="testimonial-name">Ananya Sen</p>
-                  <p className="testimonial-role">Software Engineer</p>
-                </div>
-              </div>
+            <div className="auth-coins-showcase auth-checklist-showcase">
+              <img
+                src="/assets/onboarding-checklist.webp"
+                alt="Green clipboard with checklist and gold coins"
+                width="360"
+                height="280"
+                loading="eager"
+                decoding="async"
+                referrerPolicy="no-referrer"
+              />
             </div>
           </div>
         </aside>
@@ -89,35 +77,23 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
         <main className="login-form-panel">
           <div className="login-card">
             <div className="auth-controls">
-              <button
-                type="button"
-                className="auth-theme-toggle"
-                onClick={finance.toggleTheme}
-                aria-label={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
-                title={t(isDark ? 'Switch to light mode' : 'Switch to dark mode')}
-              >
-                {t(isDark ? 'Light mode' : 'Dark mode')}
+              <button type="button" className="btn-back-home" onClick={goHome}>
+                ← {t('Back')}
               </button>
-              <LanguageSelector className="auth-language-selector" />
             </div>
 
-            <button type="button" className="btn-back-home" onClick={goHome} style={BACK_BTN_STYLE}>
-              ← Back to Home
-            </button>
-
             <div className="mobile-logo">
-              <div className="brand-logo brand-logo-sm"><span>FT</span></div>
-              <span className="mobile-brand-name">FinTrack AI</span>
+              <BrandLogo size="md" variant="badge" />
             </div>
 
             <div className="login-card-header">
-              <h2 className="login-title">{t('Create an account')}</h2>
-              <p className="login-subtitle">Start tracking your finances in seconds</p>
+              <h2 className="login-title">{t('Create account')}</h2>
+              <p className="login-subtitle">{t('Start tracking your finances in seconds')}</p>
             </div>
 
             <form className="login-form" onSubmit={handleSubmit} noValidate>
               {error && (
-                <div className="form-error">
+                <div className="form-error" role="alert">
                   <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                   </svg>
@@ -135,6 +111,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     placeholder="Rohan Sharma"
                     value={form.name}
                     onChange={update('name')}
+                    autoComplete="name"
                   />
                 </div>
               </div>
@@ -149,6 +126,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     placeholder="you@example.com"
                     value={form.email}
                     onChange={update('email')}
+                    autoComplete="email"
                   />
                 </div>
               </div>
@@ -163,6 +141,7 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
                     placeholder="••••••••"
                     value={form.password}
                     onChange={update('password')}
+                    autoComplete="new-password"
                   />
                   <button
                     type="button"
@@ -175,14 +154,14 @@ function CreateAccount({ onLogin, onBackToLogin, onBackToHome }) {
               </div>
 
               <button type="submit" className={`btn-login ${loading ? 'loading' : ''}`} disabled={loading}>
-                {loading ? <><span className="spinner" />{t('Creating account…')}</> : t('Create account')}
+                {loading ? <><span className="spinner" />{t('Creating account…')}</> : t('Register & Personalize')}
               </button>
             </form>
 
             <p className="signup-prompt">
               {t('Already have an account?')}{' '}
               <button type="button" className="signup-link" onClick={goToLogin}>
-                {t('Sign in')}
+                {t('Log In')}
               </button>
             </p>
           </div>

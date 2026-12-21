@@ -4,13 +4,14 @@ import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '..
 
 // LocalStorage Keys
 export const STORAGE_KEY_TRANSACTIONS = 'fintrack_transactions';
-export const STORAGE_KEY_THEME = 'fintrack_theme';
+export const STORAGE_KEY_THEME = 'fintrack_theme_v2';
 export const STORAGE_KEY_BUDGETS = 'fintrack_budgets';
 export const STORAGE_KEY_USERS = 'fintrack_users';
 export const STORAGE_KEY_CURRENT_USER = 'fintrack_current_user';
 export const STORAGE_KEY_JARS = 'fintrack-pro-jars';
 export const STORAGE_KEY_SPLIT = 'fintrack-pro-split';
 export const STORAGE_KEY_SUBSCRIPTIONS = 'fintrack_subscriptions_v2';
+export const STORAGE_KEY_ONBOARDING = 'fintrack_onboarding_v1';
 const STORAGE_KEY_CLEAN_START = 'fintrack_clean_start_v1';
 
 export const starterJars = [
@@ -55,16 +56,8 @@ function getInitialSplitGroups() {
   return readCleanListFromStorage(STORAGE_KEY_SPLIT, seedSplitGroups);
 }
 
-// Default registered user (for demo and initial testing)
-export const defaultUsers = [
-  {
-    id: 'user_demo_1',
-    name: 'Rohan Sharma',
-    email: 'rohan@example.com',
-    password: 'password123',
-    createdAt: '2026-09-01T00:00:00.000Z',
-  },
-];
+// Default registered users list (starts empty — users register real local accounts)
+export const defaultUsers = [];
 
 // AI insights fallback
 export const initialInsights = [
@@ -244,9 +237,20 @@ export const initialTransactions = [
 function getInitialTheme() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_THEME);
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
+  }
+}
+
+function getInitialOnboarding() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_ONBOARDING);
+    if (!saved) return null;
+    const parsed = JSON.parse(saved);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -277,13 +281,13 @@ function getInitialUsers() {
     const saved = localStorage.getItem(STORAGE_KEY_USERS);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((u) => u && u.id !== 'user_demo_1');
+      }
     }
-    // Seed default demo user into localStorage
-    localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(defaultUsers));
-    return defaultUsers;
+    return [];
   } catch {
-    return defaultUsers;
+    return [];
   }
 }
 
@@ -427,8 +431,18 @@ export function FinanceProvider({ children }) {
     }
   }, [currentUser]);
 
-  // 4. UI & Theme State
+  // 4. UI, Theme & Onboarding State
   const [theme, setTheme] = useState(getInitialTheme);
+  const [onboarding, setOnboarding] = useState(getInitialOnboarding);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [isMoreDrawerOpen, setIsMoreDrawerOpen] = useState(false);
+  const [profilePhoto, setProfilePhoto] = useState(() => {
+    try {
+      return localStorage.getItem('fintrack_profile_photo_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [language, setLanguage] = useState(() => {
     try {
       const savedLanguage = localStorage.getItem('fintrack_language');
@@ -443,6 +457,7 @@ export function FinanceProvider({ children }) {
 
   const getPageFromPath = useCallback((pathname) => {
     const path = (pathname || '').replace(/\/+$/, '') || '/';
+    if (path === '/onboarding') return 'onboarding';
     if (path === '/receipt-scanner' || path === '/scanner') return 'scanner';
     if (path === '/voice-finance' || path === '/voice') return 'voice';
     if (path === '/ai-coach' || path === '/aicoach') return 'aicoach';
@@ -467,6 +482,7 @@ export function FinanceProvider({ children }) {
   const setActivePage = useCallback((page) => {
     const pageToPathMap = {
       home: '/',
+      onboarding: '/onboarding',
       dashboard: '/dashboard',
       transactions: '/transactions',
       health: '/health',
@@ -547,11 +563,13 @@ export function FinanceProvider({ children }) {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // Sync theme with body class, html data-theme, and localStorage
+  // Sync theme with body class, html data-theme, meta theme-color, and localStorage
   useEffect(() => {
     document.body.classList.toggle('theme-light', theme === 'light');
     document.body.classList.toggle('theme-dark', theme === 'dark');
     document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#f3fbf5' : '#08120e');
     try {
       localStorage.setItem(STORAGE_KEY_THEME, theme);
     } catch (error) {
@@ -951,10 +969,51 @@ export function FinanceProvider({ children }) {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const saveOnboarding = useCallback((prefs) => {
+    const saved = {
+      ...prefs,
+      completedAt: new Date().toISOString(),
+    };
+    setOnboarding(saved);
+    setNeedsOnboarding(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_ONBOARDING, JSON.stringify(saved));
+    } catch (err) {
+      console.error('Failed to save onboarding preferences:', err);
+    }
+
+    // Scale starter budgets proportionally to the user's selected or custom monthly income
+    const scaleByRange = {
+      'under-20k': 0.4,
+      '20k-50k': 0.8,
+      '50k-1l': 1.25,
+      'over-1l': 2.0,
+    };
+    let scale = scaleByRange[prefs?.incomeRange];
+    if (prefs?.incomeRange === 'custom') {
+      const customVal = Number(prefs?.customIncome);
+      if (Number.isFinite(customVal) && customVal > 0) {
+        scale = Math.max(0.25, Math.min(5, customVal / 45000));
+      }
+    }
+    if (scale) {
+      const scaledBudgets = {};
+      Object.entries(initialCategoryBudgets).forEach(([cat, val]) => {
+        scaledBudgets[cat] = Math.round((val * scale) / 500) * 500;
+      });
+      setCategoryBudgets((prev) => ({ ...prev, ...scaledBudgets }));
+    }
+  }, []);
+
+  const skipOnboarding = useCallback(() => {
+    setNeedsOnboarding(false);
+  }, []);
+
   const navigateTo = useCallback((page, path) => {
     setIsSidebarOpenMobile(false);
     const pageToPathMap = {
       home: '/',
+      onboarding: '/onboarding',
       dashboard: '/dashboard',
       transactions: '/transactions',
       health: '/health',
@@ -986,6 +1045,16 @@ export function FinanceProvider({ children }) {
 
   const closeMobileSidebar = useCallback(() => {
     setIsSidebarOpenMobile(false);
+  }, []);
+
+  const updateProfilePhoto = useCallback((dataUrl) => {
+    setProfilePhoto(dataUrl || '');
+    try {
+      if (dataUrl) localStorage.setItem('fintrack_profile_photo_v1', dataUrl);
+      else localStorage.removeItem('fintrack_profile_photo_v1');
+    } catch (err) {
+      console.error('Failed to persist profile photo:', err);
+    }
   }, []);
 
   const openAddExpense = useCallback((defaultCategory = 'Food') => {
@@ -1066,6 +1135,7 @@ export function FinanceProvider({ children }) {
     };
 
     setCurrentUser(sessionUser);
+    setNeedsOnboarding(true);
     setIsLoggedIn(true);
     setIsRegistering(false);
     // Ensure a newly registered account starts clean with ₹0 balance and no demo data
@@ -1079,32 +1149,13 @@ export function FinanceProvider({ children }) {
       console.error('Failed to save current user session:', err);
     }
 
-    navigateTo('dashboard', '/dashboard');
+    navigateTo('onboarding', '/onboarding');
     return { success: true, user: sessionUser };
   }, [users, navigateTo]);
 
   const login = useCallback((credentials) => {
-    // If called with no credentials (e.g. legacy Quick Demo button), use demo account
-    if (!credentials || (!credentials.email && !credentials.password)) {
-      const demoAccount = users.find((u) => u.email === 'rohan@example.com') || defaultUsers[0];
-      const sessionUser = {
-        id: demoAccount.id,
-        name: demoAccount.name,
-        email: demoAccount.email,
-        createdAt: demoAccount.createdAt,
-      };
-
-      setCurrentUser(sessionUser);
-      setIsLoggedIn(true);
-      setIsRegistering(false);
-      try {
-        localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
-      } catch (err) {
-        console.error('Failed to save current user session:', err);
-      }
-
-      navigateTo('dashboard', '/dashboard');
-      return { success: true, user: sessionUser };
+    if (!credentials) {
+      return { success: false, error: 'Please enter your email and password.' };
     }
 
     const cleanEmail = (credentials.email || '').trim().toLowerCase();
@@ -1172,6 +1223,7 @@ export function FinanceProvider({ children }) {
 
   const logout = useCallback(() => {
     setCurrentUser(null);
+    setNeedsOnboarding(false);
     setIsLoggedIn(false);
     setIsRegistering(false);
     try {
@@ -1228,10 +1280,14 @@ export function FinanceProvider({ children }) {
     login,
     logout,
 
-    // Theme state & actions
+    // Theme & Onboarding state & actions
     theme,
     setTheme,
     toggleTheme,
+    onboarding,
+    needsOnboarding,
+    saveOnboarding,
+    skipOnboarding,
     language,
     setLanguage,
 
@@ -1257,6 +1313,10 @@ export function FinanceProvider({ children }) {
     setIsSidebarVisible,
     isSidebarOpenMobile,
     setIsSidebarOpenMobile,
+    isMoreDrawerOpen,
+    setIsMoreDrawerOpen,
+    profilePhoto,
+    updateProfilePhoto,
     toggleSidebar,
     closeMobileSidebar,
     isAddExpenseOpen,
@@ -1307,12 +1367,19 @@ export function FinanceProvider({ children }) {
     logout,
     theme,
     toggleTheme,
+    onboarding,
+    needsOnboarding,
+    saveOnboarding,
+    skipOnboarding,
     language,
     setLanguage,
     activePage,
     navigateTo,
     isSidebarVisible,
     isSidebarOpenMobile,
+    isMoreDrawerOpen,
+    profilePhoto,
+    updateProfilePhoto,
     toggleSidebar,
     closeMobileSidebar,
     isAddExpenseOpen,

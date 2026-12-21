@@ -2,6 +2,7 @@ import React from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useFinance } from './context/FinanceContext';
 import HomePage from './components/HomePage';
+import Onboarding from './components/Onboarding';
 import Login from './components/Login';
 import CreateAccount from './components/CreateAccount';
 import NotFound from './components/NotFound';
@@ -52,10 +53,13 @@ function ProtectedRoute({ children }) {
 }
 
 function PublicOnlyRoute({ children }) {
-  const { isLoggedIn } = useFinance();
+  const { isLoggedIn, needsOnboarding } = useFinance();
   const location = useLocation();
-  const from = location.state?.from?.pathname || '/dashboard';
-  if (isLoggedIn) return <Navigate to={from} replace />;
+  if (isLoggedIn) {
+    if (needsOnboarding) return <Navigate to="/onboarding" replace />;
+    const from = location.state?.from?.pathname || '/dashboard';
+    return <Navigate to={from} replace />;
+  }
   return children;
 }
 
@@ -169,7 +173,6 @@ function App() {
           element={
             <PublicOnlyRoute>
               <CreateAccount
-                onLogin={() => { setIsLoggedIn(true); setIsRegistering(false); goDashboard(); }}
                 onBackToLogin={() => { setIsRegistering(false); navigateTo('login', '/login'); }}
                 onBackToHome={() => navigateTo('home', '/')}
               />
@@ -177,6 +180,7 @@ function App() {
           }
         />
 
+        <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
         <Route path="/dashboard" element={renderPage('dashboard-container', 'main-content', <Dashboard />, false)} />
         <Route path="/receipt-scanner" element={renderPage('receipt-scanner-page', 'receipt-scanner-main', <ReceiptScanner onBackToDashboard={goDashboard} onAddExpense={addTransaction} onToggleSidebar={toggleSidebar} />, false)} />
         <Route path="/voice-finance" element={renderPage('voice-finance-page', 'voice-finance-main', <VoiceFinancePage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />, false)} />

@@ -346,7 +346,7 @@
   border-radius: 3px;
 }
 
-.ns-level-empty { background: #161a22; }
+.ns-level-empty { background: var(--bg-secondary); }
 .ns-level-one { background: #0e4429; }
 .ns-level-two { background: #006d32; }
 .ns-level-three { background: #26a641; }

@@ -1,11 +1,11 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useFinance } from '../context/FinanceContext';
+import BrandLogo from './BrandLogo';
 import LanguageSelector from './LanguageSelector';
 import { translate } from '../utils/i18n';
 
 const navItems = [
-  { label: 'Home', title: 'Go to home', page: 'home', path: '/', icon: 'home', action: 'onHomeClick' },
   { label: 'Dashboard', title: 'View your financial dashboard', page: 'dashboard', path: '/dashboard', icon: 'grid', action: 'onDashboardClick' },
   { label: 'Transactions', title: 'View and manage all transactions', page: 'transactions', path: '/transactions', icon: 'transactions', action: 'onTransactionsClick' },
   { label: 'Health', title: 'View financial health', page: 'health', path: '/health', icon: 'heart', action: 'onHealthClick' },
@@ -19,6 +19,7 @@ const navItems = [
   { label: 'Split Bills', title: 'Track and split shared group expenses', page: 'split', path: '/split', icon: 'split', action: 'onSplitClick' },
   { label: 'Subscriptions', title: 'Manage all subscriptions & recurring payments', page: 'subscriptions', path: '/subscriptions', icon: 'subscription', action: 'onSubscriptionsClick' },
   { label: 'Instant Add', title: 'Instant natural language transaction add', page: 'instant-add', path: '/instant-add', icon: 'zap', action: 'onInstantAddClick' },
+  { label: 'Preferences', title: 'Update your onboarding goals and income range', page: 'onboarding', path: '/onboarding', icon: 'sliders', action: 'onOnboardingClick' },
 ];
 
 function NavIcon({ name }) {
@@ -37,6 +38,7 @@ function NavIcon({ name }) {
     split: <><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></>,
     subscription: <><rect x="2" y="5" width="20" height="14" rx="2.5" /><line x1="2" y1="10" x2="22" y2="10" /><path d="M6 15h4" /><circle cx="17" cy="15" r="1.5" /></>,
     zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+    sliders: <><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" fill="currentColor" /><circle cx="15" cy="12" r="2" fill="currentColor" /><circle cx="11" cy="18" r="2" fill="currentColor" /></>,
     user: <><circle cx="12" cy="7" r="4" /><path d="M5.5 21a8.5 8.5 0 0 1 13 0" /></>,
   };
 
@@ -102,14 +104,14 @@ function Sidebar(props) {
     onSplitClick,
     onSubscriptionsClick,
     onInstantAddClick,
+    onOnboardingClick: () => finance.navigateTo('onboarding', '/onboarding'),
   };
 
   return (
     <aside className={`sidebar ${!isVisible ? 'sidebar-hidden' : ''} ${isOpenMobile ? 'mobile-open' : ''}`}>
       <div className="sidebar-top">
         <Link to="/dashboard" className="sidebar-brand" style={{ textDecoration: 'none', color: 'inherit' }} onClick={() => onCloseMobile?.()}>
-          <div className="sidebar-logo">FT</div>
-          <span>FinTrack</span>
+          <BrandLogo size="sm" variant="badge" />
         </Link>
         <div className="sidebar-top-actions">
           <button
