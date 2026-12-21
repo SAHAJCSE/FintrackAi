@@ -57,7 +57,8 @@ function PublicOnlyRoute({ children }) {
   const location = useLocation();
   if (isLoggedIn) {
     if (needsOnboarding) return <Navigate to="/onboarding" replace />;
-    const from = location.state?.from?.pathname || '/dashboard';
+    const rawFrom = location.state?.from?.pathname;
+    const from = rawFrom && rawFrom !== '/' && rawFrom !== '/home' ? rawFrom : '/dashboard';
     return <Navigate to={from} replace />;
   }
   return children;
@@ -82,7 +83,7 @@ function PageShell({ pageClass, mainClass, children }) {
 function App() {
   const {
     transactions, addTransaction,
-    isLoggedIn, setIsLoggedIn, setIsRegistering, logout,
+    isLoggedIn, needsOnboarding, setIsLoggedIn, setIsRegistering, logout,
     theme, toggleTheme, navigateTo, toggleSidebar,
     isAddExpenseOpen, addExpenseDefaultCategory, closeAddExpense,
   } = useFinance();
@@ -137,17 +138,21 @@ function App() {
         <Route
           path="/"
           element={
-            <HomePage
-              onNavigateToDashboard={goProtected('dashboard', '/dashboard')}
-              onNavigateToLogin={() => navigateTo('login', '/login')}
-              onNavigateToSignup={() => navigateTo('register', '/register')}
-              onNavigateToScanner={goProtected('scanner', '/receipt-scanner')}
-              onNavigateToAiCoach={goProtected('aicoach', '/ai-coach')}
-              onLogout={logout}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              isLoggedIn={isLoggedIn}
-            />
+            isLoggedIn ? (
+              <Navigate to={needsOnboarding ? '/onboarding' : '/dashboard'} replace />
+            ) : (
+              <HomePage
+                onNavigateToDashboard={goProtected('dashboard', '/dashboard')}
+                onNavigateToLogin={() => navigateTo('login', '/login')}
+                onNavigateToSignup={() => navigateTo('register', '/register')}
+                onNavigateToScanner={goProtected('scanner', '/receipt-scanner')}
+                onNavigateToAiCoach={goProtected('aicoach', '/ai-coach')}
+                onLogout={logout}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                isLoggedIn={isLoggedIn}
+              />
+            )
           }
         />
 

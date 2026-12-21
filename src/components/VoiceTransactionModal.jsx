@@ -24,6 +24,11 @@ export default function VoiceTransactionModal({ open, onClose }) {
   const audioCtxRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(0);
+  const restartTimerRef = useRef(0);
+  const sessionIdRef = useRef(0);
+  const fatalErrorRef = useRef(false);
+  const skipMeterRef = useRef(false);
+  const retriedAudioCaptureRef = useRef(false);
   const mutedRef = useRef(false);
   mutedRef.current = muted;
 
@@ -54,23 +59,72 @@ export default function VoiceTransactionModal({ open, onClose }) {
     setBars(IDLE_BARS);
   }, []);
 
-  const startAudioMeter = useCallback(async () => {
+  const startFallbackPulse = useCallback((sessionId) => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    const fallbackTick = () => {
+      if (mutedRef.current || sessionIdRef.current !== sessionId) return;
+      const t = performance.now() * 0.008;
+      setBars(
+        Array.from({ length: BAR_COUNT }, (_, i) => {
+          const centerWeight = 1 - Math.abs(i - Math.floor(BAR_COUNT / 2)) / BAR_COUNT;
+          return Math.max(0.14, (0.2 + Math.abs(Math.sin(t + i * 0.55)) * 0.45) * centerWeight);
+        })
+      );
+      setMicLevel(0.25 + Math.abs(Math.sin(t)) * 0.2);
+      rafRef.current = requestAnimationFrame(fallbackTick);
+    };
+    rafRef.current = requestAnimationFrame(fallbackTick);
+  }, []);
+
+  const startAudioMeter = useCallback(async (sessionId) => {
     stopAudioMeter();
-    if (!navigator?.mediaDevices?.getUserMedia) return;
+    if (mutedRef.current || sessionIdRef.current !== sessionId) return;
+    if (skipMeterRef.current || !navigator?.mediaDevices?.getUserMedia) {
+      startFallbackPulse(sessionId);
+      return;
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (mutedRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
+      if (mutedRef.current || sessionIdRef.current !== sessionId || skipMeterRef.current) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
         return;
       }
       streamRef.current = stream;
 
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      if (!AudioCtx) {
+        startFallbackPulse(sessionId);
+        return;
+      }
 
       const ctx = new AudioCtx();
       audioCtxRef.current = ctx;
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          // continue even if resume rejects
+        }
+      }
+      if (mutedRef.current || sessionIdRef.current !== sessionId) {
+        try {
+          ctx.close();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 128;
@@ -81,7 +135,7 @@ export default function VoiceTransactionModal({ open, onClose }) {
       const center = Math.floor(BAR_COUNT / 2);
 
       const tick = () => {
-        if (mutedRef.current) {
+        if (mutedRef.current || sessionIdRef.current !== sessionId) {
           setMicLevel(0);
           setBars(IDLE_BARS);
           return;
@@ -95,7 +149,6 @@ export default function VoiceTransactionModal({ open, onClose }) {
 
         const nextBars = new Array(BAR_COUNT);
         for (let i = 0; i < BAR_COUNT; i++) {
-          // Mirror frequencies symmetrically around the center bar for a balanced equalizer
           const dist = Math.abs(i - center);
           const binIdx = Math.min(bins.length - 1, dist * 2 + 1);
           const raw = bins[binIdx] / 255;
@@ -107,99 +160,178 @@ export default function VoiceTransactionModal({ open, onClose }) {
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
-      // Mic meter unavailable — recognition may still pulse softly when text updates
-      const fallbackTick = () => {
-        if (mutedRef.current) return;
-        const t = performance.now() * 0.008;
-        setBars(
-          Array.from({ length: BAR_COUNT }, (_, i) => {
-            const centerWeight = 1 - Math.abs(i - Math.floor(BAR_COUNT / 2)) / BAR_COUNT;
-            return Math.max(0.14, (0.2 + Math.abs(Math.sin(t + i * 0.55)) * 0.45) * centerWeight);
-          })
-        );
-        setMicLevel(0.25 + Math.abs(Math.sin(t)) * 0.2);
-        rafRef.current = requestAnimationFrame(fallbackTick);
-      };
-      rafRef.current = requestAnimationFrame(fallbackTick);
+      if (sessionIdRef.current === sessionId && !mutedRef.current) {
+        startFallbackPulse(sessionId);
+      }
     }
-  }, [stopAudioMeter]);
+  }, [startFallbackPulse, stopAudioMeter]);
 
   const stopListening = useCallback(() => {
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // ignore
+    sessionIdRef.current += 1;
+    if (restartTimerRef.current) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = 0;
     }
+    const rec = recognitionRef.current;
     recognitionRef.current = null;
+    if (rec) {
+      try {
+        rec.onstart = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.abort();
+      } catch {
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+      }
+    }
     setListening(false);
     stopAudioMeter();
   }, [stopAudioMeter]);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback((options = {}) => {
+    const isRetryWithoutMeter = Boolean(options.skipMeter);
     const SpeechRecognition =
       typeof window !== 'undefined' &&
       (window.SpeechRecognition || window.webkitSpeechRecognition);
 
     if (!SpeechRecognition) {
       setSupported(false);
+      setListening(false);
       setErrorMsg('Voice recognition is not supported in this browser. Type your entry below.');
       return;
     }
 
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      stopListening();
+      setErrorMsg('Offline — type your entry below (e.g. Chai 40).');
+      return;
+    }
+
     stopListening();
+    const sessionId = sessionIdRef.current;
+    fatalErrorRef.current = false;
+    if (!isRetryWithoutMeter) {
+      skipMeterRef.current = false;
+      retriedAudioCaptureRef.current = false;
+    } else {
+      skipMeterRef.current = true;
+    }
+
     setMuted(false);
     mutedRef.current = false;
     setErrorMsg('');
 
-    startAudioMeter();
+    let retryCount = 0;
+    const launchRecognition = () => {
+      if (sessionIdRef.current !== sessionId || mutedRef.current || fatalErrorRef.current) return;
 
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = currency === 'INR' ? 'en-IN' : 'en-US';
-      recognition.interimResults = true;
-      recognition.continuous = true;
-      recognition.maxAlternatives = 1;
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = currency === 'INR' ? 'en-IN' : 'en-US';
+        recognition.interimResults = true;
+        recognition.continuous = true;
+        recognition.maxAlternatives = 1;
 
-      recognition.onstart = () => setListening(true);
-      recognition.onresult = (event) => {
-        let combined = '';
-        for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0].transcript + ' ';
-        }
-        setTranscript(combined.trim());
-      };
-      recognition.onerror = (e) => {
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-          setListening(false);
-          stopAudioMeter();
-          setErrorMsg('Microphone permission denied. Allow mic access or type below.');
-        } else if (e.error === 'no-speech') {
-          setErrorMsg('');
-        } else {
+        recognition.onstart = () => {
+          if (sessionIdRef.current !== sessionId || mutedRef.current) return;
+          retryCount = 0;
+          setListening(true);
+          startAudioMeter(sessionId);
+        };
+
+        recognition.onresult = (event) => {
+          if (sessionIdRef.current !== sessionId) return;
+          let combined = '';
+          for (let i = 0; i < event.results.length; i++) {
+            combined += event.results[i][0].transcript + ' ';
+          }
+          setTranscript(combined.trim());
+        };
+
+        recognition.onerror = (e) => {
+          if (sessionIdRef.current !== sessionId) return;
+          const code = e?.error || '';
+          if (code === 'aborted') {
+            return;
+          }
+          if (code === 'no-speech') {
+            setErrorMsg('');
+            return;
+          }
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            fatalErrorRef.current = true;
+            setListening(false);
+            stopAudioMeter();
+            setErrorMsg('Microphone permission denied. Allow mic access or type below.');
+            return;
+          }
+          if (code === 'audio-capture') {
+            stopAudioMeter();
+            if (!retriedAudioCaptureRef.current) {
+              retriedAudioCaptureRef.current = true;
+              skipMeterRef.current = true;
+              restartTimerRef.current = window.setTimeout(() => {
+                if (sessionIdRef.current === sessionId && !mutedRef.current && !fatalErrorRef.current) {
+                  startListening({ skipMeter: true });
+                }
+              }, 240);
+              return;
+            }
+            fatalErrorRef.current = true;
+            setListening(false);
+            setErrorMsg('Microphone unavailable. Check mic permissions or type below.');
+            return;
+          }
+          if (code === 'network') {
+            fatalErrorRef.current = true;
+            setListening(false);
+            stopAudioMeter();
+            setErrorMsg(
+              typeof navigator !== 'undefined' && !navigator.onLine
+                ? 'Offline — type your entry below (e.g. Chai 40).'
+                : 'Speech service unavailable. Check connection or type below.'
+            );
+            return;
+          }
+          fatalErrorRef.current = true;
           setListening(false);
           stopAudioMeter();
           setErrorMsg('Could not capture voice. Tap Unmute or type below.');
-        }
-      };
-      recognition.onend = () => {
-        if (!mutedRef.current && recognitionRef.current === recognition) {
-          try {
-            recognition.start();
-          } catch {
+        };
+
+        recognition.onend = () => {
+          if (recognitionRef.current === recognition) {
+            recognitionRef.current = null;
+          }
+          if (
+            sessionIdRef.current === sessionId &&
+            !mutedRef.current &&
+            !fatalErrorRef.current &&
+            retryCount < 4
+          ) {
+            retryCount += 1;
+            restartTimerRef.current = window.setTimeout(launchRecognition, 220);
+          } else {
             setListening(false);
           }
-        } else {
-          setListening(false);
-        }
-      };
+        };
 
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch {
-      setListening(false);
-      stopAudioMeter();
-      setErrorMsg('Could not start microphone.');
-    }
+        recognitionRef.current = recognition;
+        recognition.start();
+      } catch {
+        fatalErrorRef.current = true;
+        setListening(false);
+        stopAudioMeter();
+        setErrorMsg('Could not start microphone. Tap Unmute or type below.');
+      }
+    };
+
+    launchRecognition();
   }, [currency, startAudioMeter, stopAudioMeter, stopListening]);
 
   const handleToggleMute = () => {
@@ -218,12 +350,16 @@ export default function VoiceTransactionModal({ open, onClose }) {
       setErrorMsg('');
       setMuted(false);
       mutedRef.current = false;
-      startListening();
-    } else {
-      setMuted(true);
-      mutedRef.current = true;
-      stopListening();
+      const timer = window.setTimeout(() => startListening(), 60);
+      return () => {
+        clearTimeout(timer);
+        mutedRef.current = true;
+        stopListening();
+      };
     }
+    setMuted(true);
+    mutedRef.current = true;
+    stopListening();
     return () => {
       mutedRef.current = true;
       stopListening();

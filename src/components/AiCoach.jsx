@@ -103,6 +103,8 @@ export default function AiCoach({ transactions: propTx }) {
   const audioCtxRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const ampRafRef = useRef(0);
+  const voiceRestartTimerRef = useRef(0);
+  const voiceSessionIdRef = useRef(0);
   const pausedRef = useRef(false);
   pausedRef.current = isPaused;
 
@@ -271,19 +273,10 @@ export default function AiCoach({ transactions: propTx }) {
   };
 
   // --- Voice mode audio analyzer & SpeechRecognition lifecycle ---
-  const stopVoiceEngine = useCallback(() => {
+  const releaseMediaMeter = useCallback(() => {
     if (ampRafRef.current) {
       cancelAnimationFrame(ampRafRef.current);
       ampRafRef.current = 0;
-    }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onend = null;
-        recognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-      recognitionRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((tr) => {
@@ -305,58 +298,148 @@ export default function AiCoach({ transactions: propTx }) {
     }
   }, []);
 
-  const startVoiceEngine = useCallback(async () => {
-    stopVoiceEngine();
-
-    // 1. Live mic amplitude for the glowing emerald wave ribbon
-    try {
-      if (navigator?.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaStreamRef.current = stream;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          const src = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 256;
-          src.connect(analyser);
-          const data = new Uint8Array(analyser.frequencyBinCount);
-
-          const tick = () => {
-            if (!pausedRef.current) {
-              analyser.getByteFrequencyData(data);
-              let sum = 0;
-              for (let i = 0; i < data.length; i++) sum += data[i];
-              const avg = sum / data.length / 255;
-              setMicAmplitude(Math.max(0.18, Math.min(1, avg * 2.9)));
-            }
-            ampRafRef.current = requestAnimationFrame(tick);
-          };
-          ampRafRef.current = requestAnimationFrame(tick);
+  const stopVoiceEngine = useCallback(() => {
+    voiceSessionIdRef.current += 1;
+    if (voiceRestartTimerRef.current) {
+      clearTimeout(voiceRestartTimerRef.current);
+      voiceRestartTimerRef.current = 0;
+    }
+    if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        rec.onstart = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.abort();
+      } catch {
+        try {
+          rec.stop();
+        } catch {
+          // ignore
         }
       }
-    } catch {
-      // Permission blocked: smoothly pulse visualizer on fallback cadence
+    }
+    releaseMediaMeter();
+  }, [releaseMediaMeter]);
+
+  const startVoiceEngine = useCallback(() => {
+    stopVoiceEngine();
+    const sessionId = voiceSessionIdRef.current;
+    const isStale = () => voiceSessionIdRef.current !== sessionId;
+
+    let fatalError = false;
+    let retriedAudioCapture = false;
+    let skipMeter = false;
+
+    const startFallbackPulse = () => {
+      if (ampRafRef.current) cancelAnimationFrame(ampRafRef.current);
       const fallbackTick = () => {
+        if (isStale()) return;
         if (!pausedRef.current) {
           setMicAmplitude(0.28 + Math.abs(Math.sin(performance.now() * 0.004)) * 0.25);
         }
         ampRafRef.current = requestAnimationFrame(fallbackTick);
       };
       ampRafRef.current = requestAnimationFrame(fallbackTick);
+    };
+
+    const startMicMeter = async () => {
+      releaseMediaMeter();
+      if (isStale()) return;
+      if (skipMeter || !navigator?.mediaDevices?.getUserMedia) {
+        startFallbackPulse();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (isStale() || skipMeter) {
+          stream.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch {
+              // ignore
+            }
+          });
+          return;
+        }
+        mediaStreamRef.current = stream;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+          startFallbackPulse();
+          return;
+        }
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+        if (ctx.state === 'suspended') {
+          try {
+            await ctx.resume();
+          } catch {
+            // continue even if resume fails
+          }
+        }
+        if (isStale()) {
+          try {
+            ctx.close();
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          if (isStale()) return;
+          if (!pausedRef.current) {
+            analyser.getByteFrequencyData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) sum += data[i];
+            const avg = sum / data.length / 255;
+            setMicAmplitude(Math.max(0.18, Math.min(1, avg * 2.9)));
+          }
+          ampRafRef.current = requestAnimationFrame(tick);
+        };
+        ampRafRef.current = requestAnimationFrame(tick);
+      } catch {
+        if (!isStale()) startFallbackPulse();
+      }
+    };
+
+    // Offline guard — Web Speech API requires connectivity on most browsers
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setVoiceCaption('Offline — tap Back to type your question.');
+      startFallbackPulse();
+      return;
     }
 
-    // 2. Web Speech API live transcript -> AI Coach reply
+    // Start Web Speech API first, then attach mic meter once active to avoid audio-capture conflicts
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec) {
+    if (!SpeechRec) {
+      setVoiceCaption('Voice recognition unavailable in this browser — tap Back to type.');
+      return;
+    }
+
+    let restartCount = 0;
+    const launchRec = () => {
+      if (isStale() || fatalError || pausedRef.current) return;
       const rec = new SpeechRec();
       rec.continuous = true;
       rec.interimResults = true;
       rec.lang = language === 'hi' ? 'hi-IN' : language === 'pa' ? 'pa-IN' : 'en-IN';
 
+      rec.onstart = () => {
+        if (isStale()) return;
+        restartCount = 0;
+        startMicMeter();
+      };
+
       rec.onresult = (event) => {
-        if (pausedRef.current) return;
+        if (pausedRef.current || isStale()) return;
         let interim = '';
         let finalChunk = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -373,17 +456,44 @@ export default function AiCoach({ transactions: propTx }) {
         }
       };
 
-      rec.onerror = () => {
-        // Keep wave alive quietly
+      rec.onerror = (e) => {
+        if (isStale()) return;
+        const code = e?.error || '';
+        if (code === 'aborted' || code === 'no-speech') return;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          fatalError = true;
+          releaseMediaMeter();
+          setVoiceCaption('Microphone permission blocked. Allow mic access or tap Back to type.');
+          return;
+        }
+        if (code === 'audio-capture') {
+          releaseMediaMeter();
+          if (!retriedAudioCapture) {
+            retriedAudioCapture = true;
+            skipMeter = true;
+            voiceRestartTimerRef.current = window.setTimeout(() => {
+              if (!isStale() && !fatalError && !pausedRef.current) launchRec();
+            }, 240);
+            return;
+          }
+          fatalError = true;
+          setVoiceCaption('Microphone unavailable — check permissions or tap Back to type.');
+          return;
+        }
+        if (code === 'network') {
+          fatalError = true;
+          releaseMediaMeter();
+          setVoiceCaption('Speech service unavailable — check connection or tap Back to type.');
+        }
       };
 
       rec.onend = () => {
-        if (recognitionRef.current === rec && !pausedRef.current) {
-          try {
-            rec.start();
-          } catch {
-            // ignore
-          }
+        if (recognitionRef.current === rec) {
+          recognitionRef.current = null;
+        }
+        if (!isStale() && !fatalError && !pausedRef.current && restartCount < 4) {
+          restartCount += 1;
+          voiceRestartTimerRef.current = window.setTimeout(launchRec, 240);
         }
       };
 
@@ -391,12 +501,14 @@ export default function AiCoach({ transactions: propTx }) {
       try {
         rec.start();
       } catch {
-        // ignore
+        fatalError = true;
+        releaseMediaMeter();
+        setVoiceCaption('Could not start microphone — tap Back to type.');
       }
-    } else {
-      setVoiceCaption('Voice recognition unavailable in this browser — tap Back to type.');
-    }
-  }, [language, sendMessage, stopVoiceEngine]);
+    };
+
+    launchRec();
+  }, [language, releaseMediaMeter, sendMessage, stopVoiceEngine]);
 
   useEffect(() => {
     if (!voiceMode) {
@@ -731,20 +843,14 @@ export default function AiCoach({ transactions: propTx }) {
                 className="ac-glass-circle is-lg"
                 onClick={() => {
                   const next = !isPaused;
+                  pausedRef.current = next;
                   setIsPaused(next);
                   if (next) {
                     stopSpeech();
-                    try {
-                      recognitionRef.current?.stop();
-                    } catch {
-                      // ignore
-                    }
+                    stopVoiceEngine();
                   } else {
-                    try {
-                      recognitionRef.current?.start();
-                    } catch {
-                      // ignore
-                    }
+                    setVoiceCaption('Listening…');
+                    startVoiceEngine();
                   }
                 }}
                 aria-label={isPaused ? 'Resume listening' : 'Pause listening'}
