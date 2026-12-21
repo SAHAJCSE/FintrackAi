@@ -4737,7 +4737,6 @@ body.theme-light .sidebar-mobile-close {
   .receipt-scanner-page,
   .voice-finance-page,
   .ns-page-wrapper,
-  .money-river-page-wrapper,
   .jars-page-wrapper,
   .split-page-wrapper,
   .subscriptions-page-wrapper,
@@ -4760,7 +4759,6 @@ body.theme-light .sidebar-mobile-close {
   .receipt-scanner-main,
   .voice-finance-main,
   .ns-main-container,
-  .money-river-main,
   .jars-main,
   .split-main,
   .subscriptions-main,
@@ -5013,22 +5011,6 @@ body.theme-light .sidebar-mobile-close {
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Money River SVG responsiveness */
-  .money-river-svg-wrap,
-  .money-river-card svg {
-    max-width: 100%;
-    height: auto;
-  }
-
-  .river-header-block {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .river-month-pill-nav {
-    justify-content: space-between;
-    width: 100%;
-  }
 }
 
 @media (max-width: 640px) {
@@ -12674,3 +12656,280 @@ body.theme-dark .fh-next-row small {
     flex-direction: row-reverse;
   }
 }
+
+
+/* Split Bill Save/Clear/History Utilities & Detail View */
+.sb-has-badge {
+  position: relative;
+}
+
+.sb-nav-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #16c47f;
+  color: #042c1c;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg-main);
+}
+
+.sb-utility-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sb-utility-btn {
+  height: 40px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, border-color 0.14s ease;
+}
+
+.sb-utility-btn:active {
+  transform: scale(0.96);
+}
+
+.sb-utility-btn:hover {
+  border-color: #16c47f;
+}
+
+.sb-utility-btn.is-danger {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.sb-history-list li {
+  padding: 0;
+  background: transparent;
+}
+
+.sb-history-row-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-history-row-btn:active {
+  transform: scale(0.985);
+}
+
+.sb-history-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sb-history-info strong {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-history-info small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sb-history-chevron {
+  opacity: 0.45;
+}
+
+.sb-detail-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sb-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sb-detail-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(22, 196, 127, 0.12);
+  border: 1px solid rgba(22, 196, 127, 0.28);
+}
+
+.sb-detail-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sb-detail-summary strong {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.sb-detail-summary small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sb-detail-total {
+  font-size: 20px;
+  font-weight: 800;
+  color: #16a34a;
+  white-space: nowrap;
+}
+
+.sb-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+
+/* Voice Input Modal — SignalOrb + Live Equalizer Bars + Mute/Unmute & Confirm */
+.vt-orb-stage {
+  gap: 12px;
+  padding: 6px 0 4px;
+}
+
+.vt-signal-orb-holder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter 0.25s ease, opacity 0.25s ease;
+}
+
+.vt-signal-orb-holder.is-muted {
+  filter: grayscale(0.7) brightness(0.78);
+  opacity: 0.72;
+}
+
+.vt-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  width: 100%;
+  max-width: 220px;
+}
+
+.vt-bar {
+  width: 5px;
+  height: 34px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #6dffad 0%, #16c47f 55%, #059669 100%);
+  transform-origin: center;
+  transition: transform 0.08s linear, opacity 0.14s ease;
+}
+
+.vt-bars.is-live .vt-bar {
+  box-shadow: 0 0 8px rgba(22, 196, 127, 0.4);
+}
+
+.vt-actions-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.vt-mute-btn {
+  height: 48px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--color-border);
+  background: var(--bg-secondary);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.vt-mute-btn:hover:not(:disabled) {
+  border-color: #16c47f;
+}
+
+.vt-mute-btn.is-muted {
+  border-color: rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+
+.vt-mute-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vt-confirm-btn {
+  width: 100%;
+  margin-top: 0 !important;
+}
+
+/* ==========================================================================
+   SwipeTabPager — Left/Right swipe & directional slide transitions
+   ========================================================================== */
+.swipe-tab-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background-color: var(--bg-main, #07080a);
+}
+
+.swipe-tab-panel {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  background-color: var(--bg-main, #07080a);
+  will-change: transform, opacity;
+}
+
+.swipe-tab-panel.is-aicoach {
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #040906;
+}
+

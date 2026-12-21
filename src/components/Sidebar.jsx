@@ -9,16 +9,13 @@ const navItems = [
   { label: 'Dashboard', title: 'View your financial dashboard', page: 'dashboard', path: '/dashboard', icon: 'grid', action: 'onDashboardClick' },
   { label: 'Transactions', title: 'View and manage all transactions', page: 'transactions', path: '/transactions', icon: 'transactions', action: 'onTransactionsClick' },
   { label: 'Health', title: 'View financial health', page: 'health', path: '/health', icon: 'heart', action: 'onHealthClick' },
-  { label: 'Budget', title: 'View budget prediction', page: 'budget', path: '/budget', icon: 'chart', action: 'onBudgetClick' },
   { label: 'AI Coach', title: 'Open AI Coach', page: 'aicoach', path: '/ai-coach', icon: 'spark', action: 'onAiCoachClick' },
   { label: 'Scanner', title: 'Open receipt scanner', page: 'scanner', path: '/receipt-scanner', icon: 'receipt', action: 'onReceiptScannerClick' },
   { label: 'Voice Finance', title: 'Voice finance management coming soon', page: 'voice', path: '/voice-finance', icon: 'microphone', action: 'onVoiceFinanceClick' },
   { label: 'Activity Calendar', title: 'View activity calendar', page: 'nospend', path: '/no-spend', icon: 'calendar', action: 'onNoSpendClick' },
-  { label: 'Money River', title: 'View your money river flow', page: 'river', path: '/money-river', icon: 'river', action: 'onMoneyRiverClick' },
   { label: 'Money Jars', title: 'Manage savings goals and jars', page: 'jars', path: '/jars', icon: 'jar', action: 'onJarsClick' },
   { label: 'Split Bills', title: 'Track and split shared group expenses', page: 'split', path: '/split', icon: 'split', action: 'onSplitClick' },
   { label: 'Subscriptions', title: 'Manage all subscriptions & recurring payments', page: 'subscriptions', path: '/subscriptions', icon: 'subscription', action: 'onSubscriptionsClick' },
-  { label: 'Instant Add', title: 'Instant natural language transaction add', page: 'instant-add', path: '/instant-add', icon: 'zap', action: 'onInstantAddClick' },
   { label: 'Preferences', title: 'Update your onboarding goals and income range', page: 'onboarding', path: '/onboarding', icon: 'sliders', action: 'onOnboardingClick' },
 ];
 
@@ -33,7 +30,6 @@ function NavIcon({ name }) {
     receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
     microphone: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /><path d="m8 15 2 2 5-5" /></>,
-    river: <><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></>,
     jar: <><path d="M8 3h8v2H8z" /><path d="M6 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V7z" /><path d="M9 11h6M9 15h4" /></>,
     split: <><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></>,
     subscription: <><rect x="2" y="5" width="20" height="14" rx="2.5" /><line x1="2" y1="10" x2="22" y2="10" /><path d="M6 15h4" /><circle cx="17" cy="15" r="1.5" /></>,
@@ -72,15 +68,12 @@ function Sidebar(props) {
   const onDashboardClick = props.onDashboardClick || (() => finance.navigateTo('dashboard', '/dashboard'));
   const onTransactionsClick = props.onTransactionsClick || (() => finance.navigateTo('transactions', '/transactions'));
   const onHealthClick = props.onHealthClick || (() => finance.navigateTo('health', '/health'));
-  const onBudgetClick = props.onBudgetClick || (() => finance.navigateTo('budget', '/budget'));
   const onAiCoachClick = props.onAiCoachClick || (() => finance.navigateTo('aicoach', '/ai-coach'));
   const onReceiptScannerClick = props.onReceiptScannerClick || (() => finance.navigateTo('scanner', '/receipt-scanner'));
   const onNoSpendClick = props.onNoSpendClick || (() => finance.navigateTo('nospend', '/no-spend'));
-  const onMoneyRiverClick = props.onMoneyRiverClick || (() => finance.navigateTo('river', '/money-river'));
   const onJarsClick = props.onJarsClick || (() => finance.navigateTo('jars', '/jars'));
   const onSplitClick = props.onSplitClick || (() => finance.navigateTo('split', '/split'));
   const onSubscriptionsClick = props.onSubscriptionsClick || (() => finance.navigateTo('subscriptions', '/subscriptions'));
-  const onInstantAddClick = props.onInstantAddClick || (() => finance.navigateTo('instant-add', '/instant-add'));
   const onLogout = props.onLogout || finance.logout;
   const t = (text) => translate(text, finance.language);
 
@@ -94,16 +87,13 @@ function Sidebar(props) {
     onDashboardClick,
     onTransactionsClick,
     onHealthClick,
-    onBudgetClick,
     onAiCoachClick,
     onReceiptScannerClick,
     onVoiceFinanceClick: props.onVoiceFinanceClick || (() => finance.navigateTo('voice', '/voice-finance')),
     onNoSpendClick,
-    onMoneyRiverClick,
     onJarsClick,
     onSplitClick,
     onSubscriptionsClick,
-    onInstantAddClick,
     onOnboardingClick: () => finance.navigateTo('onboarding', '/onboarding'),
   };
 
@@ -144,16 +134,12 @@ function Sidebar(props) {
             ? ['transactions', 'transaction', 'all-transactions'].includes(activePage)
             : item.page === 'nospend'
             ? ['nospend', 'no-spend', 'calendar'].includes(activePage)
-            : item.page === 'river'
-            ? ['river', 'money-river'].includes(activePage)
             : item.page === 'jars'
             ? ['jars', 'money-jars'].includes(activePage)
             : item.page === 'split'
             ? ['split', 'split-bill', 'split-bills'].includes(activePage)
             : item.page === 'subscriptions'
             ? ['subscriptions', 'subscription', 'recurring'].includes(activePage)
-            : item.page === 'instant-add'
-            ? ['instant-add', 'instant', 'instant-bar'].includes(activePage)
             : activePage === item.page;
 
           return (

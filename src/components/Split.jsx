@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
-  MessageSquare,
+  History,
   Send,
   ReceiptText,
   Copy,
@@ -17,6 +17,9 @@ import {
   Trash2,
   CheckCircle2,
   UserPlus,
+  RotateCcw,
+  ChevronRight,
+  BookmarkCheck,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { getTodayDateString, validateAmount, validateRequiredText } from '../utils/validation';
@@ -130,7 +133,7 @@ function loadDraft(todayStr) {
   } catch {
     // ignore
   }
-  return { title: 'Shared Bill', amount: '', date: todayStr };
+  return { title: '', amount: '', date: todayStr };
 }
 
 function distributeEqualPercent(ids) {
@@ -176,6 +179,7 @@ export default function Split() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
   const [lastSplitSummary, setLastSplitSummary] = useState(null);
+  const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
 
   // Form drafts
   const [editTitle, setEditTitle] = useState(bill.title);
@@ -408,20 +412,21 @@ export default function Split() {
 
     const summary = {
       id: uid(),
-      title: bill.title || 'Shared Bill',
+      title: bill.title?.trim() || 'Shared Bill',
       total: numericTotal,
       date: bill.date || todayStr,
       mode,
       shares: participantShares,
     };
 
-    // Persist into FinanceContext splitGroups so existing balances stay synced
+    // Persist into FinanceContext splitGroups so existing balances & History stay synced
     if (setSplitGroups) {
       const members = participantShares.map((s) => s.name);
       const expenseItem = {
         id: summary.id,
         title: summary.title,
         amount: summary.total,
+        mode: summary.mode,
         paidBy: 'You',
         splitAmong: members,
         shares: participantShares.map(({ name, amount, percent }) => ({ name, amount, percent })),
@@ -458,19 +463,98 @@ export default function Split() {
     setResultOpen(true);
   };
 
-  const handleLogMyShare = () => {
-    const myRow = lastSplitSummary?.shares?.find((s) => s.isYou);
-    const amountToLog = myRow ? myRow.amount : lastSplitSummary?.total || 0;
-    if (!addTransaction || amountToLog <= 0) return;
+  const clearBillDraft = (notify = true) => {
+    const emptyDraft = { title: '', amount: '', date: todayStr };
+    setBill(emptyDraft);
+    setEditTitle('');
+    setEditAmount('');
+    setEditDate(todayStr);
+    setSelectedIds([]);
+    setPercentages({});
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    if (notify) showToast?.('Bill cleared — ready to add a new one!', 'info');
+  };
 
-    addTransaction({
-      merchant: `${lastSplitSummary.title} (Split)`,
-      amount: -Math.abs(amountToLog),
-      category: 'Food',
-      date: lastSplitSummary.date || todayStr,
-    });
-    showToast?.(`Logged your share (${formatMoney(amountToLog, currency)})`, 'success');
+  const handleSaveAndNewBill = () => {
+    if (includeYou && logMyShare && lastSplitSummary) {
+      const myRow = lastSplitSummary.shares?.find((s) => s.isYou);
+      const amountToLog = myRow ? myRow.amount : lastSplitSummary.total || 0;
+      if (addTransaction && amountToLog > 0) {
+        addTransaction({
+          merchant: `${lastSplitSummary.title} (Split)`,
+          amount: -Math.abs(amountToLog),
+          category: 'Food',
+          date: lastSplitSummary.date || todayStr,
+        });
+      }
+    }
+    clearBillDraft(false);
     setResultOpen(false);
+    showToast?.('Bill saved! Form cleared for your next bill.', 'success');
+  };
+
+  const handleQuickSaveAndClear = () => {
+    if (numericTotal <= 0) {
+      openEditBill();
+      showToast?.('Enter a bill amount to save', 'info');
+      return;
+    }
+    if (participantIds.length < 2) {
+      if (friends.length === 0) setAddFriendOpen(true);
+      showToast?.('Select at least 2 people to save a split bill', 'error');
+      return;
+    }
+    if (mode === 'percentage' && Math.abs(percentSum - 100) > 0.5) {
+      showToast?.(`Percentages must add up to 100% (currently ${percentSum}%)`, 'error');
+      return;
+    }
+    handleConfirmSplit();
+  };
+
+  const openHistorySheet = () => {
+    setSelectedHistoryItem(null);
+    setHistoryOpen(true);
+  };
+
+  const buildHistorySummary = (item) => {
+    const fallbackShares = Array.isArray(item.splitAmong) && item.splitAmong.length > 0
+      ? item.splitAmong.map((name) => ({
+          id: name,
+          name,
+          isYou: String(name).toLowerCase() === 'you',
+          gradient: String(name).toLowerCase() === 'you'
+            ? 'linear-gradient(135deg, #3be166 0%, #16a34a 100%)'
+            : pickGradient(name, 0),
+          percent: Math.round((100 / item.splitAmong.length) * 10) / 10,
+          amount: Math.round((item.amount / item.splitAmong.length) * 100) / 100,
+        }))
+      : [];
+
+    const shares = Array.isArray(item.shares) && item.shares.length > 0
+      ? item.shares.map((s) => ({
+          id: s.name,
+          name: s.name,
+          isYou: String(s.name).toLowerCase() === 'you',
+          gradient: String(s.name).toLowerCase() === 'you'
+            ? 'linear-gradient(135deg, #3be166 0%, #16a34a 100%)'
+            : pickGradient(s.name, 0),
+          percent: s.percent,
+          amount: s.amount,
+        }))
+      : fallbackShares;
+
+    return {
+      id: item.id,
+      title: item.title,
+      total: item.amount,
+      date: item.date,
+      mode: item.mode || 'friends',
+      shares,
+    };
   };
 
   const splitBtnLabel =
@@ -495,12 +579,15 @@ export default function Split() {
           <div className="sb-topbar-right">
             <button
               type="button"
-              className="sb-circle-nav"
-              onClick={() => setHistoryOpen(true)}
+              className="sb-circle-nav sb-has-badge"
+              onClick={openHistorySheet}
               aria-label="Saved splits history"
-              title="Split history"
+              title="History"
             >
-              <MessageSquare size={19} strokeWidth={2} />
+              <History size={19} strokeWidth={2} />
+              {recentSplits.length > 0 && (
+                <span className="sb-nav-badge">{recentSplits.length}</span>
+              )}
             </button>
             <button
               type="button"
@@ -541,7 +628,7 @@ export default function Split() {
             <span className="sb-bill-date">{formatPrettyDate(bill.date)}</span>
             <span className="sb-bill-name">
               <Calendar size={14} strokeWidth={2} />
-              <span>{bill.title || 'Shared Bill'}</span>
+              <span>{bill.title || 'Tap to add bill'}</span>
             </span>
           </div>
         </button>
@@ -737,11 +824,30 @@ export default function Split() {
           )}
         </section>
 
-        {/* Bottom Primary CTA Pill */}
+        {/* Bottom Primary CTA Pill + Save/Clear & History Row */}
         <div className="sb-cta-wrap">
           <button type="button" className="sb-cta-btn" onClick={handleConfirmSplit}>
             {splitBtnLabel}
           </button>
+
+          <div className="sb-utility-row">
+            <button type="button" className="sb-utility-btn" onClick={handleQuickSaveAndClear}>
+              <BookmarkCheck size={15} />
+              <span>Save Bill</span>
+            </button>
+            <button
+              type="button"
+              className="sb-utility-btn"
+              onClick={() => clearBillDraft(true)}
+            >
+              <RotateCcw size={15} />
+              <span>Clear</span>
+            </button>
+            <button type="button" className="sb-utility-btn" onClick={openHistorySheet}>
+              <History size={15} />
+              <span>History{recentSplits.length > 0 ? ` (${recentSplits.length})` : ''}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -811,9 +917,22 @@ export default function Split() {
                 />
               </label>
 
-              <button type="submit" className="sb-cta-btn">
-                Save Bill
-              </button>
+              <div className="sb-result-btns">
+                <button
+                  type="button"
+                  className="sb-sec-btn"
+                  onClick={() => {
+                    clearBillDraft(true);
+                    setEditOpen(false);
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  <span>Clear</span>
+                </button>
+                <button type="submit" className="sb-cta-btn">
+                  Update Bill
+                </button>
+              </div>
             </motion.form>
           </motion.div>
         )}
@@ -947,15 +1066,9 @@ export default function Split() {
                 <button
                   type="button"
                   className="sb-cta-btn"
-                  onClick={() => {
-                    if (includeYou && logMyShare) handleLogMyShare();
-                    else {
-                      showToast?.('Split saved!', 'success');
-                      setResultOpen(false);
-                    }
-                  }}
+                  onClick={handleSaveAndNewBill}
                 >
-                  {includeYou && logMyShare ? 'Save & Log Share' : 'Done'}
+                  Save &amp; New Bill
                 </button>
               </div>
             </motion.div>
@@ -963,7 +1076,7 @@ export default function Split() {
         )}
       </AnimatePresence>
 
-      {/* Split History Sheet */}
+      {/* Split History Sheet with Interactive Detail View */}
       <AnimatePresence>
         {historyOpen && (
           <motion.div
@@ -982,7 +1095,21 @@ export default function Split() {
               transition={{ duration: 0.2 }}
             >
               <div className="sb-sheet-head">
-                <h3>Recent Splits</h3>
+                {selectedHistoryItem ? (
+                  <div className="sb-detail-head-left">
+                    <button
+                      type="button"
+                      className="sb-sheet-close"
+                      onClick={() => setSelectedHistoryItem(null)}
+                      aria-label="Back to history"
+                    >
+                      <ArrowLeft size={16} />
+                    </button>
+                    <h3>Bill Details</h3>
+                  </div>
+                ) : (
+                  <h3>Split History</h3>
+                )}
                 <button
                   type="button"
                   className="sb-sheet-close"
@@ -993,43 +1120,112 @@ export default function Split() {
                 </button>
               </div>
 
-              {recentSplits.length === 0 ? (
-                <p className="sb-empty">No split bills yet. Enter an amount and tap Split in.</p>
-              ) : (
-                <ul className="sb-history-list">
-                  {recentSplits.map((item) => (
-                    <li key={item.id}>
-                      <div>
-                        <strong>{item.title}</strong>
-                        <small>
-                          {formatPrettyDate(item.date)} · {(item.splitAmong || []).length} people
-                        </small>
+              {selectedHistoryItem ? (
+                (() => {
+                  const detail = buildHistorySummary(selectedHistoryItem);
+                  return (
+                    <div className="sb-detail-body">
+                      <div className="sb-detail-summary">
+                        <div>
+                          <strong>{detail.title}</strong>
+                          <small>
+                            {formatPrettyDate(detail.date)} ·{' '}
+                            {detail.mode === 'percentage' ? 'Percentage split' : 'Equal split'}
+                          </small>
+                        </div>
+                        <span className="sb-detail-total">
+                          {formatMoney(detail.total, currency)}
+                        </span>
                       </div>
-                      <div className="sb-history-right">
-                        <strong>{formatMoney(item.amount, currency)}</strong>
+
+                      <ul className="sb-result-list">
+                        {detail.shares.map((s) => (
+                          <li key={s.id}>
+                            <span className="sb-result-avatar" style={{ background: s.gradient }}>
+                              {getInitials(s.name)}
+                            </span>
+                            <div className="sb-result-person">
+                              <strong>{s.name}</strong>
+                              <small>{s.percent}% share</small>
+                            </div>
+                            <strong className="sb-result-amt">
+                              {formatMoney(s.amount, currency)}
+                            </strong>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <div className="sb-detail-actions">
+                        <button
+                          type="button"
+                          className="sb-utility-btn"
+                          onClick={() => handleCopy(detail)}
+                        >
+                          <Copy size={15} />
+                          <span>Copy</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="sb-utility-btn"
+                          onClick={() => handleShare(detail)}
+                        >
+                          <Share2 size={15} />
+                          <span>Share</span>
+                        </button>
                         {setSplitGroups && (
                           <button
                             type="button"
-                            aria-label={`Delete ${item.title}`}
-                            onClick={() =>
+                            className="sb-utility-btn is-danger"
+                            onClick={() => {
                               setSplitGroups((prev) =>
                                 prev.map((g) =>
-                                  g.id === item.groupId
+                                  g.id === selectedHistoryItem.groupId
                                     ? {
                                         ...g,
                                         expenses: (g.expenses || []).filter(
-                                          (x) => x.id !== item.id
+                                          (x) => x.id !== selectedHistoryItem.id
                                         ),
                                       }
                                     : g
                                 )
-                              )
-                            }
+                              );
+                              setSelectedHistoryItem(null);
+                              showToast?.('Split removed from history', 'info');
+                            }}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={15} />
+                            <span>Delete</span>
                           </button>
                         )}
                       </div>
+                    </div>
+                  );
+                })()
+              ) : recentSplits.length === 0 ? (
+                <p className="sb-empty">
+                  No saved split bills yet. Enter a bill amount and tap Save Bill.
+                </p>
+              ) : (
+                <ul className="sb-history-list">
+                  {recentSplits.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className="sb-history-row-btn"
+                        onClick={() => setSelectedHistoryItem(item)}
+                      >
+                        <div className="sb-history-info">
+                          <strong>{item.title}</strong>
+                          <small>
+                            {formatPrettyDate(item.date)} · {(item.splitAmong || []).length} people
+                            {item.mode === 'percentage' ? ' · %' : ' · Equal'}
+                          </small>
+                        </div>
+                        <div className="sb-history-right">
+                          <strong>{formatMoney(item.amount, currency)}</strong>
+                          <ChevronRight size={16} className="sb-history-chevron" />
+                        </div>
+                      </button>
                     </li>
                   ))}
                 </ul>
