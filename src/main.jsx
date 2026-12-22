@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
+import { FirebaseProvider } from './context/FirebaseProvider';
 import { FinanceProvider } from './context/FinanceContext';
 import './styles.css';
 
@@ -21,10 +23,14 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <FinanceProvider>
-        <App />
-      </FinanceProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <FirebaseProvider>
+          <FinanceProvider>
+            <App />
+          </FinanceProvider>
+        </FirebaseProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </React.StrictMode>
 );

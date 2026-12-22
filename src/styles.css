@@ -12139,6 +12139,150 @@ body.theme-dark .sb-sheet {
   filter: grayscale(0.45) brightness(0.8);
 }
 
+.ac-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+}
+
+.ac-typing-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3be166;
+  animation: acBounce 1.1s infinite ease-in-out;
+}
+
+.ac-typing-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.ac-typing-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.ac-msg.is-error {
+  align-self: flex-start;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+}
+
+.ac-root.is-light .ac-msg.is-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.ac-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 225, 102, 0.45);
+  background: rgba(59, 225, 102, 0.16);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ac-retry-btn.is-live {
+  margin-top: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.ac-live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ac-root.is-light .ac-live-status-pill {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(6, 47, 32, 0.12);
+  color: #062f20;
+}
+
+.ac-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.ac-live-dot.is-live {
+  background: #3be166;
+  box-shadow: 0 0 10px rgba(59, 225, 102, 0.85);
+}
+
+.ac-live-dot.is-error {
+  background: #ef4444;
+}
+
+.ac-voice-caption.is-error {
+  color: #fca5a5;
+  opacity: 0.95;
+}
+
+.ac-root.is-light .ac-voice-caption.is-error {
+  color: #b91c1c;
+}
+
+.ac-voice-picker {
+  padding: 8px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 4px 0;
+}
+
+.ac-root.is-light .ac-voice-picker {
+  border-color: rgba(6, 47, 32, 0.1);
+}
+
+.ac-voice-picker-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.65;
+  margin-bottom: 6px;
+}
+
+.ac-voice-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ac-voice-chip {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ac-voice-chip.is-active {
+  background: #3be166;
+  border-color: #3be166;
+  color: #000000;
+}
+
 .ac-voice-mic-btn:active {
   transform: scale(0.94);
 }
@@ -14096,6 +14240,64 @@ body.theme-dark .gpay-month-banner {
   justify-content: center;
   gap: 6px;
   cursor: pointer;
+}
+
+.profile-cloud-sync-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.is-spinning {
+  animation: profileSpin 0.9s linear infinite;
+}
+
+@keyframes profileSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.profile-card .gsi-material-button {
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 9999px;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  height: 46px;
+  padding: 0 18px;
+  width: 100%;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+body.theme-dark .profile-card .gsi-material-button {
+  background-color: #131314;
+  border-color: #3c4043;
+  color: #e3e3e3;
+}
+
+.profile-card .gsi-material-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.profile-card .gsi-material-button-content-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+}
+
+.profile-card .gsi-material-button-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .profile-logout-btn {

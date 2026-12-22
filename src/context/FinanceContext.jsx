@@ -1,6 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '../utils/finance';
+import { useFirebase, formatFriendlyCloudError } from './FirebaseProvider';
+import {
+  deleteCloudJar,
+  deleteCloudSubscription,
+  deleteCloudTransaction,
+  upsertCloudJar,
+  upsertCloudProfile,
+  upsertCloudSettings,
+  upsertCloudSubscription,
+  upsertCloudTransaction,
+} from '../lib/firestoreSync';
 
 // LocalStorage Keys
 export const STORAGE_KEY_TRANSACTIONS = 'fintrack_transactions';
@@ -314,6 +325,32 @@ function getInitialCurrentUser() {
 export const FinanceContext = createContext(null);
 
 export function FinanceProvider({ children }) {
+  const {
+    authReady,
+    firebaseUser,
+    isCloudSyncing,
+    cloudError,
+    lastSyncedAt,
+    markSyncedNow,
+    signInWithGooglePopup,
+    signOutGoogle,
+    loadCloudData,
+    syncSnapshotToCloud,
+  } = useFirebase();
+
+  const firebaseUidRef = useRef(null);
+  const firebaseVerifiedRef = useRef(false);
+  const hydratedUidRef = useRef(null);
+  const lastCloudToastAtRef = useRef(0);
+
+  useEffect(() => {
+    firebaseUidRef.current = firebaseUser?.uid || null;
+    firebaseVerifiedRef.current = Boolean(firebaseUser?.emailVerified);
+    if (!firebaseUser) {
+      hydratedUidRef.current = null;
+    }
+  }, [firebaseUser]);
+
   // 1. Transactions State (Single Source of Truth — starts empty at ₹0 for new users)
   const [transactions, setTransactions] = useState(() => (
     readCleanListFromStorage(STORAGE_KEY_TRANSACTIONS, initialTransactions)
@@ -614,37 +651,171 @@ export function FinanceProvider({ children }) {
     }
   }, [language]);
 
+  const transactionsRef = useRef(transactions);
+  useEffect(() => {
+    transactionsRef.current = transactions;
+  }, [transactions]);
+
+  const categoryBudgetsRef = useRef(categoryBudgets);
+  useEffect(() => {
+    categoryBudgetsRef.current = categoryBudgets;
+  }, [categoryBudgets]);
+
+  const subscriptionsRef = useRef(subscriptionsList);
+  useEffect(() => {
+    subscriptionsRef.current = subscriptionsList;
+  }, [subscriptionsList]);
+
+  const jarsRef = useRef(jars);
+  useEffect(() => {
+    jarsRef.current = jars;
+  }, [jars]);
+
+  const splitGroupsRef = useRef(splitGroups);
+  useEffect(() => {
+    splitGroupsRef.current = splitGroups;
+  }, [splitGroups]);
+
+  const onboardingRef = useRef(onboarding);
+  useEffect(() => {
+    onboardingRef.current = onboarding;
+  }, [onboarding]);
+
+  const getActiveCloudUid = useCallback(() => {
+    if (firebaseUidRef.current && firebaseVerifiedRef.current) {
+      return firebaseUidRef.current;
+    }
+    return null;
+  }, []);
+
+  const runCloudMutation = useCallback((promise) => {
+    if (!promise || typeof promise.then !== 'function') return;
+    promise
+      .then(() => {
+        markSyncedNow?.();
+      })
+      .catch((error) => {
+        const now = Date.now();
+        if (now - lastCloudToastAtRef.current > 8000) {
+          lastCloudToastAtRef.current = now;
+          showToast(formatFriendlyCloudError(error), 'info', 4500);
+        }
+      });
+  }, [markSyncedNow, showToast]);
+
+  const hydrateFromCloud = useCallback((cloud) => {
+    if (!cloud || typeof cloud !== 'object') return;
+    if (Array.isArray(cloud.transactions) && cloud.transactions.length > 0) {
+      setTransactions(
+        cloud.transactions.map((tx) => ({
+          ...tx,
+          amount: Number(tx.amount) || 0,
+        }))
+      );
+    }
+    if (Array.isArray(cloud.subscriptions) && cloud.subscriptions.length > 0) {
+      setSubscriptionsList(
+        cloud.subscriptions.map((sub) => ({
+          ...sub,
+          amount: Number(sub.amount) || 0,
+        }))
+      );
+    }
+    if (Array.isArray(cloud.jars) && cloud.jars.length > 0) {
+      setJars(
+        cloud.jars.map((jar) => ({
+          ...jar,
+          target: Number(jar.target) || 0,
+          saved: Number(jar.saved) || 0,
+        }))
+      );
+    }
+    if (Array.isArray(cloud.splitGroups) && cloud.splitGroups.length > 0) {
+      setSplitGroups(cloud.splitGroups);
+    }
+    if (cloud.settings && typeof cloud.settings === 'object') {
+      if (cloud.settings.categoryBudgets && typeof cloud.settings.categoryBudgets === 'object') {
+        setCategoryBudgets((prev) => ({ ...prev, ...cloud.settings.categoryBudgets }));
+      }
+      if (['en', 'hi', 'pa'].includes(cloud.settings.language)) {
+        setLanguage(cloud.settings.language);
+      }
+      if (['light', 'dark'].includes(cloud.settings.theme)) {
+        setTheme(cloud.settings.theme);
+      }
+    }
+    if (cloud.profile?.photoUrl && typeof cloud.profile.photoUrl === 'string' && cloud.profile.photoUrl.startsWith('https://')) {
+      setProfilePhoto((prev) => prev || cloud.profile.photoUrl);
+    }
+  }, []);
+
+  // Re-hydrate once per session when Firebase restores a signed-in Google user
+  useEffect(() => {
+    if (!authReady || !firebaseUser?.uid) return;
+    if (hydratedUidRef.current === firebaseUser.uid) return;
+    if (!isLoggedIn) return;
+    if (currentUser?.id && currentUser.id !== firebaseUser.uid) return;
+
+    hydratedUidRef.current = firebaseUser.uid;
+    loadCloudData(firebaseUser.uid)
+      .then((cloud) => {
+        if (cloud) hydrateFromCloud(cloud);
+      })
+      .catch(() => {
+        // Offline / quota errors are surfaced gracefully via cloudError
+      });
+  }, [authReady, firebaseUser, isLoggedIn, currentUser?.id, loadCloudData, hydrateFromCloud]);
+
   // Route synchronisation is handled natively by react-router-dom
 
   // 6. Centralized Transaction Actions (Immutable state updates)
   const addTransaction = useCallback((newTx) => {
     if (!newTx) return;
+    const numericAmount = typeof newTx.amount === 'number'
+      ? newTx.amount
+      : Number(newTx.amount) || 0;
+
+    const formattedTx = {
+      id: newTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
+      merchant: newTx.merchant ? String(newTx.merchant).trim() : 'Expense',
+      amount: numericAmount,
+      category: newTx.category ? String(newTx.category).trim() : 'Food',
+      date: newTx.date || new Date().toISOString().split('T')[0],
+      ...newTx,
+    };
+
+    formattedTx.merchant = formattedTx.merchant || 'Expense';
+    formattedTx.amount = numericAmount;
+    formattedTx.category = formattedTx.category || 'Food';
+
     setTransactions((prev) => {
       const currentArr = Array.isArray(prev) ? prev : [];
-      const numericAmount = typeof newTx.amount === 'number'
-        ? newTx.amount
-        : Number(newTx.amount) || 0;
-
-      const formattedTx = {
-        id: newTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
-        merchant: newTx.merchant ? String(newTx.merchant).trim() : 'Expense',
-        amount: numericAmount,
-        category: newTx.category ? String(newTx.category).trim() : 'Food',
-        date: newTx.date || new Date().toISOString().split('T')[0],
-        ...newTx,
-      };
-
-      // Ensure clean normalized core fields
-      formattedTx.merchant = formattedTx.merchant || 'Expense';
-      formattedTx.amount = numericAmount;
-      formattedTx.category = formattedTx.category || 'Food';
-
       return [formattedTx, ...currentArr];
     });
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudTransaction(uid, formattedTx));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const updateTransaction = useCallback((id, updatedData) => {
     if (id === undefined || id === null || !updatedData) return;
+    const existing = transactionsRef.current.find((tx) => tx.id === id);
+    let merged = null;
+    if (existing) {
+      merged = {
+        ...existing,
+        ...updatedData,
+        id: existing.id,
+      };
+      if (updatedData.amount !== undefined) {
+        merged.amount = typeof updatedData.amount === 'number'
+          ? updatedData.amount
+          : Number(updatedData.amount) || 0;
+      }
+    }
+
     setTransactions((prev) => {
       if (!Array.isArray(prev)) return [];
       return prev.map((tx) => {
@@ -664,7 +835,12 @@ export function FinanceProvider({ children }) {
         return tx;
       });
     });
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid && merged) {
+      runCloudMutation(upsertCloudTransaction(uid, merged));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const deleteTransaction = useCallback((id) => {
     if (id === undefined || id === null) return;
@@ -672,16 +848,38 @@ export function FinanceProvider({ children }) {
       if (!Array.isArray(prev)) return [];
       return prev.filter((tx) => tx.id !== id);
     });
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(deleteCloudTransaction(uid, id));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const updateCategoryBudget = useCallback((category, amount) => {
     if (!category) return;
     const numericAmount = Math.max(0, Number(amount) || 0);
+    const nextBudgets = {
+      ...categoryBudgetsRef.current,
+      [category]: numericAmount,
+    };
     setCategoryBudgets((prev) => ({
       ...prev,
       [category]: numericAmount,
     }));
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(
+        upsertCloudSettings(uid, {
+          currency: 'INR',
+          language,
+          theme,
+          monthlyIncome: Number(onboardingRef.current?.customIncome) || 0,
+          categoryBudgets: nextBudgets,
+        })
+      );
+    }
+  }, [getActiveCloudUid, language, runCloudMutation, theme]);
 
   // 7. Single-source-of-truth Derived Financial Metrics (Memoized)
   const financialSummary = useMemo(() => calculateFinancialSummary(transactions), [transactions]);
@@ -882,16 +1080,32 @@ export function FinanceProvider({ children }) {
       color: newSub.color || '#3b82f6',
     };
     setSubscriptionsList((prev) => [subToAdd, ...prev]);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudSubscription(uid, subToAdd));
+    }
     return subToAdd;
-  }, []);
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const updateSubscription = useCallback((id, updatedFields) => {
+    const existing = subscriptionsRef.current.find((sub) => sub.id === id);
+    const merged = existing ? { ...existing, ...updatedFields } : null;
     setSubscriptionsList((prev) =>
       prev.map((sub) => (sub.id === id ? { ...sub, ...updatedFields } : sub))
     );
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid && merged) {
+      runCloudMutation(upsertCloudSubscription(uid, merged));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const toggleSubscriptionPause = useCallback((id) => {
+    const existing = subscriptionsRef.current.find((sub) => sub.id === id);
+    const merged = existing
+      ? { ...existing, status: existing.status === 'paused' ? 'active' : 'paused' }
+      : null;
     setSubscriptionsList((prev) =>
       prev.map((sub) => {
         if (sub.id === id) {
@@ -901,94 +1115,129 @@ export function FinanceProvider({ children }) {
         return sub;
       })
     );
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid && merged) {
+      runCloudMutation(upsertCloudSubscription(uid, merged));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const renewSubscription = useCallback((id) => {
+    const existing = subscriptionsRef.current.find((sub) => sub.id === id);
+    let merged = null;
+    if (existing) {
+      const current = existing.renewalDate ? new Date(existing.renewalDate) : new Date();
+      if (existing.cycle === 'yearly') {
+        current.setFullYear(current.getFullYear() + 1);
+      } else {
+        current.setMonth(current.getMonth() + 1);
+      }
+      const nextDate = current.toISOString().slice(0, 10);
+      merged = {
+        ...existing,
+        renewalDate: nextDate,
+        note: `${existing.category} · renews ${new Date(nextDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}`,
+        status: 'active',
+      };
+    }
+
     setSubscriptionsList((prev) =>
-      prev.map((sub) => {
-        if (sub.id === id) {
-          const current = sub.renewalDate ? new Date(sub.renewalDate) : new Date();
-          if (sub.cycle === 'yearly') {
-            current.setFullYear(current.getFullYear() + 1);
-          } else {
-            current.setMonth(current.getMonth() + 1);
-          }
-          const nextDate = current.toISOString().slice(0, 10);
-          return {
-            ...sub,
-            renewalDate: nextDate,
-            note: `${sub.category} · renews ${new Date(nextDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short' })}`,
-            status: 'active',
-          };
-        }
-        return sub;
-      })
+      prev.map((sub) => (sub.id === id && merged ? merged : sub))
     );
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid && merged) {
+      runCloudMutation(upsertCloudSubscription(uid, merged));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const removeSubscription = useCallback((idOrName) => {
+    const target = subscriptionsRef.current.find(
+      (sub) => sub.id === idOrName || sub.name === idOrName
+    );
     setSubscriptionsList((prev) => prev.filter((sub) => sub.id !== idOrName && sub.name !== idOrName));
     setDeletedSubscriptions((prev) => new Set([...prev, idOrName]));
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(deleteCloudSubscription(uid, target?.id || idOrName));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   // Jars Action Handlers (Live synced with transactions & state)
   const updateJar = useCallback((id, newSaved, options = {}) => {
-    setJars((prev) => {
-      const jar = prev.find((j) => j.id === id);
-      if (!jar) return prev;
-      const prevSaved = Number(jar.saved) || 0;
-      const updatedSaved = Math.max(0, Number(newSaved) || 0);
-      const delta = updatedSaved - prevSaved;
+    const jar = jarsRef.current.find((j) => j.id === id);
+    if (!jar) return;
+    const prevSaved = Number(jar.saved) || 0;
+    const updatedSaved = Math.max(0, Number(newSaved) || 0);
+    const delta = updatedSaved - prevSaved;
+    const updatedJar = { ...jar, saved: updatedSaved };
 
-      if (delta !== 0 && options.logTransaction !== false) {
-        addTransaction({
-          merchant: delta > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
-          amount: -delta,
-          category: 'Savings',
-          date: new Date().toISOString().split('T')[0],
-        });
-      }
-
-      return prev.map((j) => (j.id === id ? { ...j, saved: updatedSaved } : j));
-    });
-  }, [addTransaction]);
-
-  const depositToJar = useCallback((id, amount) => {
-    setJars((prev) => {
-      const jar = prev.find((j) => j.id === id);
-      if (!jar || !amount) return prev;
-      const num = Number(amount) || 0;
-      const updatedSaved = Math.max(0, (Number(jar.saved) || 0) + num);
-
+    if (delta !== 0 && options.logTransaction !== false) {
       addTransaction({
-        merchant: num > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
-        amount: -num,
+        merchant: delta > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
+        amount: -delta,
         category: 'Savings',
         date: new Date().toISOString().split('T')[0],
       });
+    }
 
-      return prev.map((j) => (j.id === id ? { ...j, saved: updatedSaved } : j));
+    setJars((prev) => prev.map((j) => (j.id === id ? updatedJar : j)));
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudJar(uid, updatedJar));
+    }
+  }, [addTransaction, getActiveCloudUid, runCloudMutation]);
+
+  const depositToJar = useCallback((id, amount) => {
+    const jar = jarsRef.current.find((j) => j.id === id);
+    if (!jar || !amount) return;
+    const num = Number(amount) || 0;
+    const updatedSaved = Math.max(0, (Number(jar.saved) || 0) + num);
+    const updatedJar = { ...jar, saved: updatedSaved };
+
+    addTransaction({
+      merchant: num > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
+      amount: -num,
+      category: 'Savings',
+      date: new Date().toISOString().split('T')[0],
     });
-  }, [addTransaction]);
+
+    setJars((prev) => prev.map((j) => (j.id === id ? updatedJar : j)));
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudJar(uid, updatedJar));
+    }
+  }, [addTransaction, getActiveCloudUid, runCloudMutation]);
 
   const addJar = useCallback((newJar) => {
-    setJars((prev) => {
-      const COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
-      const created = {
-        id: newJar.id || `jar-${Date.now()}`,
-        name: newJar.name ? String(newJar.name).trim() : 'Goal',
-        emoji: newJar.emoji || '🎯',
-        target: Number(newJar.target) || 0,
-        saved: Number(newJar.saved) || 0,
-        color: newJar.color || COLORS[prev.length % COLORS.length],
-      };
-      return [...prev, created];
-    });
-  }, []);
+    const COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
+    const created = {
+      id: newJar.id || `jar-${Date.now()}`,
+      name: newJar.name ? String(newJar.name).trim() : 'Goal',
+      emoji: newJar.emoji || '🎯',
+      target: Number(newJar.target) || 0,
+      saved: Number(newJar.saved) || 0,
+      color: newJar.color || COLORS[jarsRef.current.length % COLORS.length],
+    };
+    setJars((prev) => [...prev, created]);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudJar(uid, created));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const deleteJar = useCallback((id) => {
     setJars((prev) => prev.filter((j) => j.id !== id));
-  }, []);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(deleteCloudJar(uid, id));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const totalJarsSaved = useMemo(() => jars.reduce((sum, j) => sum + (Number(j.saved) || 0), 0), [jars]);
   const totalJarsTarget = useMemo(() => jars.reduce((sum, j) => sum + (Number(j.target) || 0), 0), [jars]);
@@ -1114,8 +1363,19 @@ export function FinanceProvider({ children }) {
       return updatedUsers;
     });
 
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(
+        upsertCloudProfile(uid, {
+          name: cleanName,
+          email: currentUser?.email || firebaseUser?.email || '',
+          photoUrl: firebaseUser?.photoURL || '',
+        })
+      );
+    }
+
     return { success: true };
-  }, [currentUser]);
+  }, [currentUser, firebaseUser, getActiveCloudUid, runCloudMutation]);
 
   const setPinCode = useCallback((code) => {
     const clean = String(code || '').trim();
@@ -1322,7 +1582,90 @@ export function FinanceProvider({ children }) {
     return { success: true, user: sessionUser };
   }, [users, navigateTo]);
 
+  const loginWithGoogle = useCallback(async ({ navigateAfter = true } = {}) => {
+    const res = await signInWithGooglePopup();
+    if (!res?.success || !res.user) {
+      return { success: false, error: res?.error || 'Google sign-in failed.' };
+    }
+
+    const fbUser = res.user;
+    const sessionUser = {
+      id: fbUser.uid,
+      name: fbUser.displayName || (fbUser.email ? fbUser.email.split('@')[0] : 'User'),
+      email: fbUser.email || '',
+      photoUrl: fbUser.photoURL || '',
+      provider: 'google',
+      createdAt: fbUser.metadata?.creationTime || new Date().toISOString(),
+    };
+
+    hydratedUidRef.current = fbUser.uid;
+    setCurrentUser(sessionUser);
+    setIsLoggedIn(true);
+    setIsRegistering(false);
+    setNeedsOnboarding(false);
+    if (fbUser.photoURL && !profilePhoto) {
+      setProfilePhoto(fbUser.photoURL);
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
+    } catch (err) {
+      console.error('Failed to save Google session:', err);
+    }
+
+    try {
+      await upsertCloudProfile(fbUser.uid, {
+        name: sessionUser.name,
+        email: sessionUser.email,
+        photoUrl: sessionUser.photoUrl,
+      });
+      const cloud = await loadCloudData(fbUser.uid);
+      if (cloud) {
+        hydrateFromCloud(cloud);
+      }
+    } catch (error) {
+      showToast(formatFriendlyCloudError(error), 'info', 4500);
+    }
+
+    if (navigateAfter) {
+      navigateTo('dashboard', '/dashboard');
+    }
+    return { success: true, user: sessionUser };
+  }, [hydrateFromCloud, loadCloudData, navigateTo, profilePhoto, showToast, signInWithGooglePopup]);
+
+  const syncNowWithCloud = useCallback(async () => {
+    if (!firebaseUser?.uid) {
+      showToast('Connect your Google account first to enable cloud sync.', 'info');
+      return { synced: false };
+    }
+    const result = await syncSnapshotToCloud({
+      profile: {
+        name: currentUser?.name || firebaseUser.displayName || 'User',
+        email: currentUser?.email || firebaseUser.email || '',
+        photoUrl: firebaseUser.photoURL || '',
+      },
+      settings: {
+        currency: 'INR',
+        language,
+        theme,
+        monthlyIncome: Number(onboardingRef.current?.customIncome) || 0,
+        categoryBudgets: categoryBudgetsRef.current,
+      },
+      transactions: transactionsRef.current,
+      subscriptions: subscriptionsRef.current,
+      jars: jarsRef.current,
+      splitGroups: splitGroupsRef.current,
+    });
+    if (result?.synced) {
+      showToast('Synced to Firebase cloud!', 'success');
+    } else if (result?.error) {
+      showToast(result.error, 'info', 4500);
+    }
+    return result;
+  }, [currentUser, firebaseUser, language, showToast, syncSnapshotToCloud, theme]);
+
   const logout = useCallback(() => {
+    hydratedUidRef.current = null;
     setCurrentUser(null);
     setNeedsOnboarding(false);
     setIsLoggedIn(false);
@@ -1333,8 +1676,9 @@ export function FinanceProvider({ children }) {
     } catch (err) {
       console.error('Failed to remove current user session:', err);
     }
+    signOutGoogle().catch(() => {});
     navigateTo('home', '/');
-  }, [navigateTo]);
+  }, [navigateTo, signOutGoogle]);
 
   // Value object provided to all consumers
   const value = useMemo(() => ({
@@ -1380,7 +1724,14 @@ export function FinanceProvider({ children }) {
     setIsRegistering,
     signup,
     login,
+    loginWithGoogle,
+    syncNowWithCloud,
     logout,
+    authReady,
+    firebaseUser,
+    isCloudSyncing,
+    cloudError,
+    lastSyncedAt,
 
     // Theme & Onboarding state & actions
     theme,
@@ -1475,7 +1826,14 @@ export function FinanceProvider({ children }) {
     isRegistering,
     signup,
     login,
+    loginWithGoogle,
+    syncNowWithCloud,
     logout,
+    authReady,
+    firebaseUser,
+    isCloudSyncing,
+    cloudError,
+    lastSyncedAt,
     theme,
     toggleTheme,
     onboarding,

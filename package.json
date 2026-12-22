@@ -4,14 +4,23 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 3000",
+    "dev": "tsx server.ts",
     "build": "vite build",
+    "start": "NODE_ENV=production tsx server.ts",
     "preview": "vite preview --host 0.0.0.0 --port 3000"
   },
   "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@google/genai": "^3.12.0",
     "@number-flow/react": "^0.6.2",
+    "@types/express": "^5.0.6",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
     "clsx": "^2.1.1",
+    "dotenv": "^18.0.10",
+    "eslint": "^10.17.0",
+    "express": "^5.3.0",
+    "firebase": "^13.5.1",
     "framer-motion": "^15.0.3",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.94.0",
@@ -20,7 +29,9 @@
     "react-router-dom": "^7.18.4",
     "tailwind-merge": "^3.7.3",
     "tesseract.js": "^7.0.0",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "tsx": "^4.23.16",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

@@ -22,31 +22,28 @@ import {
   Repeat,
   Users,
   Trash2,
+  RotateCcw,
+  RefreshCw,
 } from 'lucide-react';
-import { normalizeCategory } from '../utils/finance';
 import { useFinance } from '../context/FinanceContext';
 import { translate } from '../utils/i18n';
+import { buildAiFinancialContext } from '../utils/aiContext';
+import {
+  LivePlaybackQueue,
+  computeRms,
+  downsampleFloat32,
+  float32ToPcm16Base64,
+} from '../utils/liveAudio';
 import { EmeraldAuroraBg, VoiceWaveRibbon } from './CoachVisuals';
 import SignalOrb from './SignalOrb';
-
-function formatMoney(value, currency = 'INR') {
-  const num = Number(value) || 0;
-  try {
-    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(Math.abs(num));
-  } catch {
-    return `₹${Math.round(Math.abs(num)).toLocaleString('en-IN')}`;
-  }
-}
 
 function formatTimer(seconds = 0) {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+
+const LIVE_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede'];
 
 const CHIP_ROWS = [
   [
@@ -70,6 +67,7 @@ export default function AiCoach({ transactions: propTx }) {
     budgetUsage = {},
     subscriptions = [],
     splitGroups = [],
+    jars = [],
     onboarding,
     language,
     theme,
@@ -78,7 +76,6 @@ export default function AiCoach({ transactions: propTx }) {
   } = useFinance();
 
   const transactions = propTx || ctxTx || [];
-  const currency = onboarding?.currency || 'INR';
   const t = (text) => translate(text, language);
   const visualMode = theme === 'light' ? 'light' : 'dark';
 
@@ -87,26 +84,59 @@ export default function AiCoach({ transactions: propTx }) {
   const [isThinking, setIsThinking] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [selectedVoice, setSelectedVoice] = useState('Zephyr');
+  const [lastFailedPrompt, setLastFailedPrompt] = useState('');
 
-  // Live voice screen state
+  // Live voice screen state (powered by Gemini 4 Live WebSocket)
   const [voiceMode, setVoiceMode] = useState(false);
+  const [liveStatus, setLiveStatus] = useState('idle'); // 'idle' | 'connecting' | 'live' | 'error'
+  const [liveError, setLiveError] = useState('');
   const [isPaused, setIsPaused] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
-  const [micAmplitude, setMicAmplitude] = useState(0.24);
-  const [liveTranscript, setLiveTranscript] = useState('');
-  const [voiceCaption, setVoiceCaption] = useState('Listening…');
+  const [micAmplitude, setMicAmplitude] = useState(0.22);
+  const [userLiveText, setUserLiveText] = useState('');
+  const [coachLiveText, setCoachLiveText] = useState('');
+  const [voiceCaption, setVoiceCaption] = useState('Connecting…');
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
 
   const listEndRef = useRef(null);
   const inputRef = useRef(null);
-  const recognitionRef = useRef(null);
-  const audioCtxRef = useRef(null);
+  const chatAbortRef = useRef(null);
+
+  // Refs for live audio session lifecycle (avoids stale closures in audio callbacks)
+  const wsRef = useRef(null);
+  const inputCtxRef = useRef(null);
   const mediaStreamRef = useRef(null);
-  const ampRafRef = useRef(0);
-  const voiceRestartTimerRef = useRef(0);
-  const voiceSessionIdRef = useRef(0);
+  const processorRef = useRef(null);
+  const sourceRef = useRef(null);
+  const playbackQueueRef = useRef(null);
+  const liveSessionIdRef = useRef(0);
   const pausedRef = useRef(false);
+  const speakerOnRef = useRef(true);
+  const isModelSpeakingRef = useRef(false);
+  const pendingUserTurnRef = useRef('');
+  const pendingCoachTurnRef = useRef('');
+  const messagesRef = useRef(messages);
+
   pausedRef.current = isPaused;
+  speakerOnRef.current = speakerOn;
+  messagesRef.current = messages;
+
+  const financialContext = useMemo(
+    () =>
+      buildAiFinancialContext({
+        transactions,
+        financialSummary,
+        budgetUsage,
+        subscriptions,
+        splitGroups,
+        jars,
+        onboarding,
+      }),
+    [transactions, financialSummary, budgetUsage, subscriptions, splitGroups, jars, onboarding]
+  );
+  const contextRef = useRef(financialContext);
+  contextRef.current = financialContext;
 
   const hasChat = messages.length > 0;
 
@@ -125,7 +155,7 @@ export default function AiCoach({ transactions: propTx }) {
 
   const speakText = useCallback(
     (text) => {
-      if (!speakerOn || typeof window === 'undefined' || !window.speechSynthesis) return;
+      if (!speakerOn || typeof window === 'undefined' || !window.speechSynthesis || !text) return;
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
@@ -142,141 +172,191 @@ export default function AiCoach({ transactions: propTx }) {
     [speakerOn]
   );
 
-  const getReply = useCallback(
-    (question) => {
-      const q = String(question || '').toLowerCase();
-      const expenses = transactions.filter((tx) => Number(tx.amount) < 0);
-      const incomes = transactions.filter((tx) => Number(tx.amount) > 0);
-      const totalExp = expenses.reduce((sum, tx) => sum + Math.abs(Number(tx.amount) || 0), 0);
-      const totalInc = incomes.reduce((sum, tx) => sum + Math.abs(Number(tx.amount) || 0), 0);
-
-      if (q.includes('subscription') || q.includes('सदस्यता') || q.includes('ਗਾਹਕੀ')) {
-        const activeSubs = (Array.isArray(subscriptions) ? subscriptions : []).filter(
-          (s) => s.status !== 'Paused' && s.status !== 'Cancelled'
-        );
-        if (activeSubs.length > 0) {
-          const monthly = activeSubs.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-          return `You have ${activeSubs.length} active subscriptions totaling ${formatMoney(monthly, currency)}/month: ${activeSubs
-            .slice(0, 4)
-            .map((s) => `${s.name} (${formatMoney(s.amount, currency)})`)
-            .join(', ')}.`;
-        }
-        const txSubs = transactions.filter((tx) =>
-          /netflix|hotstar|jiohotstar|jiocinema|spotify|prime|youtube|apple/i.test(tx.merchant || '')
-        );
-        return txSubs.length
-          ? `Found subscriptions in your transactions: ${txSubs.map((s) => `${s.merchant} (${formatMoney(s.amount, currency)})`).join(', ')}.`
-          : 'No active subscriptions found yet. Open Subscriptions from More to track them.';
-      }
-
-      if (q.includes('split')) {
-        const count = (Array.isArray(splitGroups) ? splitGroups : []).reduce(
-          (sum, g) => sum + (g.expenses?.length || 0),
-          0
-        );
-        return count > 0
-          ? `You have ${count} saved split bills. Tap Split Bill on the dashboard to review or add a new one.`
-          : 'No split bills recorded yet. Tap the Split Bill chip below to share a bill with friends.';
-      }
-
-      if (!transactions.length) {
-        return 'No transactions logged yet. Use Instant Add, Voice, or Scan Receipt to add your first entry and I will analyze it right away.';
-      }
-
-      if (q.includes('health') || q.includes('score')) {
-        const s = financialSummary?.healthScore ?? 0;
-        const label = s >= 75 ? 'Strong' : s >= 50 ? 'Steady' : 'Needs Attention';
-        return `Your Financial Health Score is ${s}/100 (${label}). Income logged: ${formatMoney(totalInc, currency)}, spending: ${formatMoney(totalExp, currency)}.`;
-      }
-
-      if (q.includes('budget') || q.includes('pacing')) {
-        const over = Object.entries(budgetUsage).filter(([, u]) => u.isOver);
-        if (over.length) {
-          return `Over budget in: ${over.map(([c, u]) => `${c} (${u.percent}%)`).join(', ')}. Total spent so far is ${formatMoney(totalExp, currency)}.`;
-        }
-        return `All tracked categories look on pace! Total spent so far: ${formatMoney(totalExp, currency)}.`;
-      }
-
-      if (q.includes('save') || q.includes('tip')) {
-        const r = financialSummary?.savingsRate ?? (totalInc > 0 ? Math.round(((totalInc - totalExp) / totalInc) * 100) : 0);
-        return r >= 20
-          ? `Nice pace — your savings rate is ${r}%. Moving surplus into a goal each payday keeps it compounding.`
-          : `Your savings rate is ${r}%. Aim for 20% by trimming your highest discretionary category first.`;
-      }
-
-      if (q.includes('coffee') || q.includes('cafe') || q.includes('food') || q.includes('groc') || q.includes('snack')) {
-        const foodSum = expenses
-          .filter((tx) => ['Food', 'Groceries', 'Snacks'].includes(normalizeCategory(tx.category)))
-          .reduce((sum, tx) => sum + Math.abs(Number(tx.amount) || 0), 0);
-        return `You've spent ${formatMoney(foodSum, currency)} on food, snacks & groceries across your records.`;
-      }
-
-      if (q.includes('income') || q.includes('earn') || q.includes('salary')) {
-        return `Total income recorded is ${formatMoney(totalInc, currency)}, leaving a net balance of ${formatMoney(totalInc - totalExp, currency)}.`;
-      }
-
-      if (q.includes('overspend') || q.includes('highest') || q.includes('top') || q.includes('category')) {
-        const map = {};
-        expenses.forEach((tx) => {
-          const c = normalizeCategory(tx.category);
-          map[c] = (map[c] || 0) + Math.abs(Number(tx.amount) || 0);
-        });
-        const top = Object.entries(map).sort((a, b) => b[1] - a[1])[0];
-        if (!top) return 'No expenses recorded yet.';
-        const share = totalExp > 0 ? Math.round((top[1] / totalExp) * 100) : 0;
-        return `Your top category is ${top[0]} at ${formatMoney(top[1], currency)} (${share}% of your total spending).`;
-      }
-
-      if (q.includes('spend') || q.includes('month') || q.includes('total') || q.includes('खर्च') || q.includes('ਖਰਚ')) {
-        return `You've spent ${formatMoney(totalExp, currency)} across ${expenses.length} expenses, with ${formatMoney(totalInc, currency)} in income.`;
-      }
-
-      return `You have ${transactions.length} transactions tracked (${formatMoney(totalExp, currency)} spent). Ask me about spending, top category, budget pacing, savings tips, or subscriptions.`;
-    },
-    [transactions, financialSummary, budgetUsage, subscriptions, splitGroups, currency]
-  );
-
+  // --- Streaming Chat via /api/ai/chat (Gemini Interactions API) ---
   const sendMessage = useCallback(
-    (rawText, { speak = false } = {}) => {
+    async (rawText, { isRetry = false } = {}) => {
       const text = String(rawText || '').trim();
-      if (!text) return;
+      if (!text || isThinking) return;
 
-      setMessages((prev) => [...prev, { role: 'user', text }]);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setMessages((prev) => [
+          ...prev,
+          ...(isRetry ? [] : [{ role: 'user', text }]),
+          { role: 'error', text: 'You appear to be offline. Reconnect to chat with FinTrack AI.' },
+        ]);
+        setLastFailedPrompt(text);
+        return;
+      }
+
+      stopSpeech();
+      chatAbortRef.current?.abort();
+      const controller = new AbortController();
+      chatAbortRef.current = controller;
+
+      const baseHistory = isRetry
+        ? messagesRef.current.filter((m) => m.role === 'user' || m.role === 'coach')
+        : [...messagesRef.current.filter((m) => m.role === 'user' || m.role === 'coach'), { role: 'user', text }];
+
+      setMessages((prev) => {
+        const cleaned = isRetry ? prev.filter((m, i) => !(i === prev.length - 1 && m.role === 'error')) : prev;
+        return isRetry ? [...cleaned, { role: 'coach', text: '', streaming: true }] : [...cleaned, { role: 'user', text }, { role: 'coach', text: '', streaming: true }];
+      });
       setInput('');
+      setLastFailedPrompt('');
       setIsThinking(true);
 
-      const delay = 420;
-      setTimeout(() => {
-        const reply = getReply(text);
-        setMessages((prev) => [...prev, { role: 'coach', text: reply }]);
-        setIsThinking(false);
-        if (voiceMode) setVoiceCaption(reply);
-        if (speak || (speakerOn && voiceMode)) {
-          speakText(reply);
+      let accumulated = '';
+      try {
+        const res = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: baseHistory,
+            context: contextRef.current,
+            language,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          let errMsg = 'Could not reach FinTrack AI right now. Please try again.';
+          try {
+            const errBody = await res.json();
+            if (errBody?.error) errMsg = errBody.error;
+          } catch {
+            // keep default
+          }
+          throw new Error(errMsg);
         }
-      }, delay);
+
+        const reader = res.body?.getReader();
+        if (!reader) throw new Error('Streaming response unavailable.');
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamError = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payloadStr = trimmed.slice(5).trim();
+            if (!payloadStr) continue;
+            let event;
+            try {
+              event = JSON.parse(payloadStr);
+            } catch {
+              continue;
+            }
+            if (event.type === 'delta' && event.text) {
+              accumulated += event.text;
+              setMessages((prev) => {
+                const next = [...prev];
+                const lastIdx = next.length - 1;
+                if (lastIdx >= 0 && next[lastIdx].role === 'coach') {
+                  next[lastIdx] = { ...next[lastIdx], text: accumulated, streaming: true };
+                }
+                return next;
+              });
+            } else if (event.type === 'error') {
+              streamError = event.message || 'FinTrack AI encountered an error.';
+            }
+          }
+        }
+
+        if (streamError && !accumulated) {
+          throw new Error(streamError);
+        }
+
+        setMessages((prev) => {
+          const next = [...prev];
+          const lastIdx = next.length - 1;
+          if (lastIdx >= 0 && next[lastIdx].role === 'coach') {
+            next[lastIdx] = { role: 'coach', text: accumulated.trim() };
+          }
+          return next;
+        });
+
+        if (streamError) {
+          setMessages((prev) => [...prev, { role: 'error', text: streamError }]);
+          setLastFailedPrompt(text);
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        const message = err instanceof Error ? err.message : 'Could not reach FinTrack AI right now.';
+        setLastFailedPrompt(text);
+        setMessages((prev) => {
+          const withoutEmptyStream = prev.filter((m, idx) => !(idx === prev.length - 1 && m.role === 'coach' && !m.text));
+          return [...withoutEmptyStream, { role: 'error', text: message }];
+        });
+      } finally {
+        if (chatAbortRef.current === controller) {
+          chatAbortRef.current = null;
+        }
+        setIsThinking(false);
+      }
     },
-    [getReply, speakerOn, speakText, voiceMode]
+    [isThinking, language, stopSpeech]
   );
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    sendMessage(input, { speak: false });
+    sendMessage(input);
   };
 
   const handleClearChat = () => {
+    chatAbortRef.current?.abort();
     stopSpeech();
     setMessages([]);
     setInput('');
-    setVoiceCaption('Listening…');
+    setLastFailedPrompt('');
+    setVoiceCaption(liveStatus === 'live' ? 'Listening…' : 'Connecting…');
     setVoiceMenuOpen(false);
   };
 
-  // --- Voice mode audio analyzer & SpeechRecognition lifecycle ---
-  const releaseMediaMeter = useCallback(() => {
-    if (ampRafRef.current) {
-      cancelAnimationFrame(ampRafRef.current);
-      ampRafRef.current = 0;
+  // --- Real-Time Two-Way Audio via Gemini 4 Live (/api/live WebSocket) ---
+  const flushLiveTranscripts = useCallback(() => {
+    const userTxt = pendingUserTurnRef.current.trim();
+    const coachTxt = pendingCoachTurnRef.current.trim();
+    pendingUserTurnRef.current = '';
+    pendingCoachTurnRef.current = '';
+    if (!userTxt && !coachTxt) return;
+
+    setMessages((prev) => {
+      const additions = [];
+      if (userTxt) additions.push({ role: 'user', text: userTxt });
+      if (coachTxt) additions.push({ role: 'coach', text: coachTxt });
+      return [...prev, ...additions];
+    });
+  }, []);
+
+  const stopLiveSession = useCallback(() => {
+    liveSessionIdRef.current += 1;
+    flushLiveTranscripts();
+
+    if (processorRef.current) {
+      try {
+        processorRef.current.onaudioprocess = null;
+        processorRef.current.disconnect();
+      } catch {
+        // ignore
+      }
+      processorRef.current = null;
+    }
+    if (sourceRef.current) {
+      try {
+        sourceRef.current.disconnect();
+      } catch {
+        // ignore
+      }
+      sourceRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((tr) => {
@@ -288,254 +368,308 @@ export default function AiCoach({ transactions: propTx }) {
       });
       mediaStreamRef.current = null;
     }
-    if (audioCtxRef.current) {
+    if (inputCtxRef.current) {
       try {
-        audioCtxRef.current.close();
+        inputCtxRef.current.close();
       } catch {
         // ignore
       }
-      audioCtxRef.current = null;
+      inputCtxRef.current = null;
     }
-  }, []);
-
-  const stopVoiceEngine = useCallback(() => {
-    voiceSessionIdRef.current += 1;
-    if (voiceRestartTimerRef.current) {
-      clearTimeout(voiceRestartTimerRef.current);
-      voiceRestartTimerRef.current = 0;
+    if (playbackQueueRef.current) {
+      playbackQueueRef.current.close();
+      playbackQueueRef.current = null;
     }
-    if (recognitionRef.current) {
-      const rec = recognitionRef.current;
-      recognitionRef.current = null;
+    if (wsRef.current) {
+      const ws = wsRef.current;
+      wsRef.current = null;
       try {
-        rec.onstart = null;
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        rec.abort();
-      } catch {
-        try {
-          rec.stop();
-        } catch {
-          // ignore
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'close' }));
         }
+        ws.close();
+      } catch {
+        // ignore
       }
     }
-    releaseMediaMeter();
-  }, [releaseMediaMeter]);
 
-  const startVoiceEngine = useCallback(() => {
-    stopVoiceEngine();
-    const sessionId = voiceSessionIdRef.current;
-    const isStale = () => voiceSessionIdRef.current !== sessionId;
+    isModelSpeakingRef.current = false;
+    setIsSpeaking(false);
+    setLiveStatus('idle');
+    setMicAmplitude(0.22);
+    setUserLiveText('');
+    setCoachLiveText('');
+  }, [flushLiveTranscripts]);
 
-    let fatalError = false;
-    let retriedAudioCapture = false;
-    let skipMeter = false;
+  const startLiveSession = useCallback(
+    async (voiceOverride) => {
+      stopLiveSession();
+      const sessionId = liveSessionIdRef.current;
+      const isStale = () => liveSessionIdRef.current !== sessionId;
 
-    const startFallbackPulse = () => {
-      if (ampRafRef.current) cancelAnimationFrame(ampRafRef.current);
-      const fallbackTick = () => {
-        if (isStale()) return;
-        if (!pausedRef.current) {
-          setMicAmplitude(0.28 + Math.abs(Math.sin(performance.now() * 0.004)) * 0.25);
-        }
-        ampRafRef.current = requestAnimationFrame(fallbackTick);
-      };
-      ampRafRef.current = requestAnimationFrame(fallbackTick);
-    };
+      setLiveError('');
+      setUserLiveText('');
+      setCoachLiveText('');
+      setIsPaused(false);
+      pausedRef.current = false;
 
-    const startMicMeter = async () => {
-      releaseMediaMeter();
-      if (isStale()) return;
-      if (skipMeter || !navigator?.mediaDevices?.getUserMedia) {
-        startFallbackPulse();
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLiveStatus('error');
+        setLiveError('Offline — reconnect to start a live voice conversation.');
+        setVoiceCaption('Offline');
         return;
       }
+
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        setLiveStatus('error');
+        setLiveError('Microphone access is not supported in this browser.');
+        setVoiceCaption('Microphone unavailable');
+        return;
+      }
+
+      setLiveStatus('connecting');
+      setVoiceCaption('Connecting to FinTrack Live…');
+
+      const voiceToUse = voiceOverride || selectedVoice;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/api/live?lang=${encodeURIComponent(language || 'en')}&voice=${encodeURIComponent(voiceToUse)}`;
+
+      const playbackQueue = new LivePlaybackQueue({
+        onStateChange: (playing) => {
+          if (isStale()) return;
+          isModelSpeakingRef.current = playing;
+          setIsSpeaking(playing);
+        },
+        onAmplitude: (amp) => {
+          if (isStale()) return;
+          if (isModelSpeakingRef.current) setMicAmplitude(amp);
+        },
+      });
+      playbackQueueRef.current = playbackQueue;
+
+      // Unlock 24kHz playback context inside the live session launch gesture
+      playbackQueue.ensureContext().catch(() => {});
+
+      // 1. Capture microphone cleanly at 16kHz PCM (with automatic JS resampling fallback)
+      let stream;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (isStale() || skipMeter) {
-          stream.getTracks().forEach((t) => {
-            try {
-              t.stop();
-            } catch {
-              // ignore
-            }
-          });
-          return;
-        }
-        mediaStreamRef.current = stream;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) {
-          startFallbackPulse();
-          return;
-        }
-        const ctx = new AudioCtx();
-        audioCtxRef.current = ctx;
-        if (ctx.state === 'suspended') {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        if (isStale()) return;
+        setLiveStatus('error');
+        setLiveError('Microphone permission was blocked. Allow microphone access and tap Reconnect.');
+        setVoiceCaption('Mic permission needed');
+        playbackQueue.close();
+        playbackQueueRef.current = null;
+        return;
+      }
+
+      if (isStale()) {
+        stream.getTracks().forEach((tr) => {
           try {
-            await ctx.resume();
-          } catch {
-            // continue even if resume fails
-          }
-        }
-        if (isStale()) {
-          try {
-            ctx.close();
+            tr.stop();
           } catch {
             // ignore
           }
-          return;
-        }
-        const src = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        src.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-
-        const tick = () => {
-          if (isStale()) return;
-          if (!pausedRef.current) {
-            analyser.getByteFrequencyData(data);
-            let sum = 0;
-            for (let i = 0; i < data.length; i++) sum += data[i];
-            const avg = sum / data.length / 255;
-            setMicAmplitude(Math.max(0.18, Math.min(1, avg * 2.9)));
-          }
-          ampRafRef.current = requestAnimationFrame(tick);
-        };
-        ampRafRef.current = requestAnimationFrame(tick);
-      } catch {
-        if (!isStale()) startFallbackPulse();
+        });
+        return;
       }
-    };
+      mediaStreamRef.current = stream;
 
-    // Offline guard — Web Speech API requires connectivity on most browsers
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setVoiceCaption('Offline — tap Back to type your question.');
-      startFallbackPulse();
-      return;
-    }
-
-    // Start Web Speech API first, then attach mic meter once active to avoid audio-capture conflicts
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setVoiceCaption('Voice recognition unavailable in this browser — tap Back to type.');
-      return;
-    }
-
-    let restartCount = 0;
-    const launchRec = () => {
-      if (isStale() || fatalError || pausedRef.current) return;
-      const rec = new SpeechRec();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.lang = language === 'hi' ? 'hi-IN' : language === 'pa' ? 'pa-IN' : 'en-IN';
-
-      rec.onstart = () => {
-        if (isStale()) return;
-        restartCount = 0;
-        startMicMeter();
-      };
-
-      rec.onresult = (event) => {
-        if (pausedRef.current || isStale()) return;
-        let interim = '';
-        let finalChunk = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const res = event.results[i];
-          if (res.isFinal) finalChunk += res[0].transcript;
-          else interim += res[0].transcript;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const inputCtx = new AudioCtx({ sampleRate: 16000 });
+      inputCtxRef.current = inputCtx;
+      if (inputCtx.state === 'suspended') {
+        try {
+          await inputCtx.resume();
+        } catch {
+          // continue
         }
-        if (interim) setLiveTranscript(interim.trim());
-        if (finalChunk.trim()) {
-          const spoken = finalChunk.trim();
-          setLiveTranscript('');
-          setVoiceCaption(`"${spoken}"`);
-          sendMessage(spoken, { speak: true });
-        }
-      };
-
-      rec.onerror = (e) => {
-        if (isStale()) return;
-        const code = e?.error || '';
-        if (code === 'aborted' || code === 'no-speech') return;
-        if (code === 'not-allowed' || code === 'service-not-allowed') {
-          fatalError = true;
-          releaseMediaMeter();
-          setVoiceCaption('Microphone permission blocked. Allow mic access or tap Back to type.');
-          return;
-        }
-        if (code === 'audio-capture') {
-          releaseMediaMeter();
-          if (!retriedAudioCapture) {
-            retriedAudioCapture = true;
-            skipMeter = true;
-            voiceRestartTimerRef.current = window.setTimeout(() => {
-              if (!isStale() && !fatalError && !pausedRef.current) launchRec();
-            }, 240);
-            return;
-          }
-          fatalError = true;
-          setVoiceCaption('Microphone unavailable — check permissions or tap Back to type.');
-          return;
-        }
-        if (code === 'network') {
-          fatalError = true;
-          releaseMediaMeter();
-          setVoiceCaption('Speech service unavailable — check connection or tap Back to type.');
-        }
-      };
-
-      rec.onend = () => {
-        if (recognitionRef.current === rec) {
-          recognitionRef.current = null;
-        }
-        if (!isStale() && !fatalError && !pausedRef.current && restartCount < 4) {
-          restartCount += 1;
-          voiceRestartTimerRef.current = window.setTimeout(launchRec, 240);
-        }
-      };
-
-      recognitionRef.current = rec;
-      try {
-        rec.start();
-      } catch {
-        fatalError = true;
-        releaseMediaMeter();
-        setVoiceCaption('Could not start microphone — tap Back to type.');
       }
-    };
 
-    launchRec();
-  }, [language, releaseMediaMeter, sendMessage, stopVoiceEngine]);
+      if (isStale()) return;
+
+      // 2. Connect WebSocket bridge to server (/api/live -> gemini-4-live)
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (isStale()) return;
+        ws.send(
+          JSON.stringify({
+            type: 'setup',
+            language: language || 'en',
+            voice: voiceToUse,
+            context: contextRef.current,
+          })
+        );
+      };
+
+      ws.onmessage = (event) => {
+        if (isStale()) return;
+        let msg;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'ready') {
+          setLiveStatus('live');
+          setVoiceCaption('Listening… speak naturally');
+          return;
+        }
+
+        if (msg.type === 'audio' && msg.data) {
+          if (speakerOnRef.current && !pausedRef.current) {
+            playbackQueue.enqueue(msg.data).catch(() => {});
+          }
+          return;
+        }
+
+        if (msg.type === 'inputTranscript' && msg.text) {
+          if (pendingCoachTurnRef.current.trim()) {
+            flushLiveTranscripts();
+          }
+          pendingUserTurnRef.current += msg.text;
+          setUserLiveText(pendingUserTurnRef.current.trim());
+          return;
+        }
+
+        if (msg.type === 'outputTranscript' && msg.text) {
+          pendingCoachTurnRef.current += msg.text;
+          setCoachLiveText(pendingCoachTurnRef.current.trim());
+          return;
+        }
+
+        if (msg.type === 'interrupted') {
+          playbackQueue.stopAll();
+          pendingCoachTurnRef.current = '';
+          setCoachLiveText('');
+          return;
+        }
+
+        if (msg.type === 'turnComplete') {
+          flushLiveTranscripts();
+          setUserLiveText('');
+          setVoiceCaption('Listening…');
+          return;
+        }
+
+        if (msg.type === 'error') {
+          setLiveStatus('error');
+          setLiveError(msg.message || 'Live voice connection encountered an error.');
+          setVoiceCaption(msg.message || 'Connection error');
+          playbackQueue.stopAll();
+          return;
+        }
+
+        if (msg.type === 'closed') {
+          if (!isStale()) {
+            flushLiveTranscripts();
+            setLiveStatus((prev) => (prev === 'error' ? 'error' : 'idle'));
+            setVoiceCaption((prev) => (prev.startsWith('Connection') ? prev : 'Session ended — tap Reconnect.'));
+          }
+        }
+      };
+
+      ws.onerror = () => {
+        if (isStale()) return;
+        setLiveStatus('error');
+        setLiveError('Could not connect to FinTrack Live. Check your connection and try again.');
+        setVoiceCaption('Connection failed');
+      };
+
+      ws.onclose = () => {
+        if (isStale()) return;
+        flushLiveTranscripts();
+        setLiveStatus((prev) => (prev === 'error' ? 'error' : 'idle'));
+      };
+
+      // 3. Stream raw 16kHz PCM audio frames to the server WebSocket
+      const source = inputCtx.createMediaStreamSource(stream);
+      const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+      sourceRef.current = source;
+      processorRef.current = processor;
+
+      processor.onaudioprocess = (e) => {
+        if (isStale() || pausedRef.current) return;
+        const channel = e.inputBuffer.getChannelData(0);
+
+        if (!isModelSpeakingRef.current) {
+          const rms = computeRms(channel);
+          setMicAmplitude(Math.max(0.2, Math.min(1, rms * 4.5)));
+        }
+
+        const socket = wsRef.current;
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+        const resampled = downsampleFloat32(channel, e.inputBuffer.sampleRate, 16000);
+        const pcmBase64 = float32ToPcm16Base64(resampled);
+        try {
+          socket.send(JSON.stringify({ type: 'audio', data: pcmBase64 }));
+        } catch {
+          // ignore transient send error
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(inputCtx.destination);
+    },
+    [flushLiveTranscripts, language, selectedVoice, stopLiveSession]
+  );
 
   useEffect(() => {
     if (!voiceMode) {
-      stopVoiceEngine();
+      stopLiveSession();
       setVoiceSeconds(0);
       setIsPaused(false);
-      setLiveTranscript('');
+      setLiveError('');
       return;
     }
 
-    startVoiceEngine();
+    startLiveSession();
     const timer = setInterval(() => {
       if (!pausedRef.current) setVoiceSeconds((s) => s + 1);
     }, 1000);
 
     return () => {
       clearInterval(timer);
-      stopVoiceEngine();
+      stopLiveSession();
     };
-  }, [voiceMode, startVoiceEngine, stopVoiceEngine]);
+  }, [voiceMode, startLiveSession, stopLiveSession]);
 
   useEffect(() => {
     return () => {
+      chatAbortRef.current?.abort();
       stopSpeech();
-      stopVoiceEngine();
+      stopLiveSession();
     };
-  }, [stopSpeech, stopVoiceEngine]);
+  }, [stopLiveSession, stopSpeech]);
+
+  const handleTogglePause = () => {
+    if (liveStatus === 'error' || liveStatus === 'idle') {
+      startLiveSession();
+      return;
+    }
+    const next = !isPaused;
+    pausedRef.current = next;
+    setIsPaused(next);
+    if (next) {
+      playbackQueueRef.current?.stopAll();
+      setMicAmplitude(0.18);
+    }
+  };
 
   const handleChipClick = (chip) => {
     if (chip.route) {
@@ -543,12 +677,20 @@ export default function AiCoach({ transactions: propTx }) {
       return;
     }
     if (chip.prompt) {
-      sendMessage(chip.prompt, { speak: false });
+      sendMessage(chip.prompt);
     }
   };
 
   const orbState = isThinking ? 'thinking' : isSpeaking ? 'speaking' : 'idle';
   const micScale = useMemo(() => 1 + (micAmplitude - 0.18) * 0.28, [micAmplitude]);
+
+  const liveCaptionText = useMemo(() => {
+    if (liveError) return liveError;
+    if (isPaused) return t('Paused — tap play to resume');
+    if (coachLiveText) return coachLiveText;
+    if (userLiveText) return `"${userLiveText}"`;
+    return voiceCaption;
+  }, [coachLiveText, isPaused, liveError, t, userLiveText, voiceCaption]);
 
   return (
     <div className={`ac-root is-${visualMode}`}>
@@ -568,7 +710,6 @@ export default function AiCoach({ transactions: propTx }) {
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.22 }}
           >
-            {/* Top Bar (matches Screenshot 2) */}
             <header className="ac-topbar">
               <button
                 type="button"
@@ -603,7 +744,6 @@ export default function AiCoach({ transactions: propTx }) {
               </button>
             </header>
 
-            {/* Hero Orb or Active Chat Feed */}
             {!hasChat ? (
               <div className="ac-hero">
                 <motion.div
@@ -651,8 +791,17 @@ export default function AiCoach({ transactions: propTx }) {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.2 }}
                     >
-                      <p>{m.text}</p>
-                      {m.role === 'coach' && (
+                      {m.role === 'coach' && m.streaming && !m.text ? (
+                        <div className="ac-typing-dots" aria-label="Thinking">
+                          <span />
+                          <span />
+                          <span />
+                        </div>
+                      ) : (
+                        <p>{m.text}</p>
+                      )}
+
+                      {m.role === 'coach' && m.text && !m.streaming && (
                         <button
                           type="button"
                           className="ac-msg-speak"
@@ -662,22 +811,24 @@ export default function AiCoach({ transactions: propTx }) {
                           <Volume2 size={13} />
                         </button>
                       )}
+
+                      {m.role === 'error' && idx === messages.length - 1 && lastFailedPrompt && (
+                        <button
+                          type="button"
+                          className="ac-retry-btn"
+                          onClick={() => sendMessage(lastFailedPrompt, { isRetry: true })}
+                        >
+                          <RotateCcw size={13} />
+                          <span>Retry</span>
+                        </button>
+                      )}
                     </motion.div>
                   ))}
-
-                  {isThinking && (
-                    <div className="ac-msg is-coach is-typing">
-                      <span />
-                      <span />
-                      <span />
-                    </div>
-                  )}
                   <div ref={listEndRef} />
                 </div>
               </div>
             )}
 
-            {/* 2-row Quick Action Pills (matches Screenshot 2 layout) */}
             <div className="ac-bottom-dock">
               <div className="ac-chips-rows">
                 {CHIP_ROWS.map((row, rIdx) => (
@@ -700,7 +851,6 @@ export default function AiCoach({ transactions: propTx }) {
                 ))}
               </div>
 
-              {/* Composer Capsule + Glowing Green Mic Orb */}
               <form className="ac-composer-row" onSubmit={handleSubmit}>
                 <div className="ac-composer-pill">
                   <button
@@ -726,6 +876,7 @@ export default function AiCoach({ transactions: propTx }) {
                     <button
                       type="submit"
                       className="ac-composer-icon is-send"
+                      disabled={isThinking}
                       aria-label="Send message"
                     >
                       <Send size={17} strokeWidth={2.2} />
@@ -748,11 +899,10 @@ export default function AiCoach({ transactions: propTx }) {
                   className="ac-mic-fab"
                   onClick={() => {
                     stopSpeech();
-                    setVoiceCaption('Listening…');
                     setVoiceMode(true);
                   }}
                   aria-label="Open live voice coach"
-                  title="Voice Coach"
+                  title="Live Voice Conversation"
                 >
                   <Mic size={22} strokeWidth={2.2} />
                 </button>
@@ -760,7 +910,6 @@ export default function AiCoach({ transactions: propTx }) {
             </div>
           </motion.div>
         ) : (
-          /* Voice Coach Live Screen (matches Screenshot 1!) */
           <motion.div
             key="voice-view"
             className="ac-shell ac-voice-shell"
@@ -774,13 +923,32 @@ export default function AiCoach({ transactions: propTx }) {
                 type="button"
                 className="ac-glass-circle"
                 onClick={() => {
-                  stopSpeech();
+                  stopLiveSession();
                   setVoiceMode(false);
                 }}
                 aria-label="Back to AI Coach chat"
               >
                 <ArrowLeft size={20} strokeWidth={2} />
               </button>
+
+              <div className="ac-live-status-pill">
+                <span
+                  className={`ac-live-dot ${liveStatus === 'live' ? 'is-live' : liveStatus === 'error' ? 'is-error' : ''}`}
+                />
+                <span>
+                  {liveStatus === 'connecting'
+                    ? 'Connecting'
+                    : liveStatus === 'live'
+                    ? isSpeaking
+                      ? 'Speaking'
+                      : isPaused
+                      ? 'Paused'
+                      : 'Live'
+                    : liveStatus === 'error'
+                    ? 'Disconnected'
+                    : 'Ready'}
+                </span>
+              </div>
 
               <div className="ac-menu-anchor">
                 <button
@@ -802,13 +970,47 @@ export default function AiCoach({ transactions: propTx }) {
                       <button
                         type="button"
                         onClick={() => {
-                          setSpeakerOn((v) => !v);
+                          const next = !speakerOn;
+                          setSpeakerOn(next);
+                          if (!next) playbackQueueRef.current?.stopAll();
                           setVoiceMenuOpen(false);
                         }}
                       >
                         {speakerOn ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                        <span>{speakerOn ? 'Mute replies' : 'Unmute replies'}</span>
+                        <span>{speakerOn ? 'Mute AI audio' : 'Unmute AI audio'}</span>
                       </button>
+
+                      <div className="ac-voice-picker">
+                        <span className="ac-voice-picker-label">AI Voice</span>
+                        <div className="ac-voice-picker-grid">
+                          {LIVE_VOICES.map((voiceName) => (
+                            <button
+                              key={voiceName}
+                              type="button"
+                              className={`ac-voice-chip ${selectedVoice === voiceName ? 'is-active' : ''}`}
+                              onClick={() => {
+                                setSelectedVoice(voiceName);
+                                setVoiceMenuOpen(false);
+                                startLiveSession(voiceName);
+                              }}
+                            >
+                              {voiceName}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVoiceMenuOpen(false);
+                          startLiveSession();
+                        }}
+                      >
+                        <RefreshCw size={15} />
+                        <span>Reconnect</span>
+                      </button>
+
                       <button type="button" onClick={handleClearChat}>
                         <Trash2 size={15} />
                         <span>Clear chat</span>
@@ -822,60 +1024,68 @@ export default function AiCoach({ transactions: propTx }) {
             <div className="ac-voice-stage">
               <div className="ac-wave-wrap">
                 <VoiceWaveRibbon
-                  amplitude={isSpeaking ? 0.72 : micAmplitude}
-                  active={!isPaused}
+                  amplitude={isSpeaking ? Math.max(0.55, micAmplitude) : micAmplitude}
+                  active={liveStatus === 'live' && !isPaused}
                   mode={visualMode}
                 />
               </div>
 
               <div className="ac-voice-timer">{formatTimer(voiceSeconds)}</div>
 
-              <p className="ac-voice-caption">
-                {isPaused
-                  ? t('Paused — tap play to resume')
-                  : liveTranscript || voiceCaption}
+              <p className={`ac-voice-caption ${liveError ? 'is-error' : ''}`}>
+                {liveCaptionText}
               </p>
+
+              {(liveStatus === 'error' || liveStatus === 'idle') && (
+                <button
+                  type="button"
+                  className="ac-retry-btn is-live"
+                  onClick={() => startLiveSession()}
+                >
+                  <RefreshCw size={14} />
+                  <span>Reconnect Live Voice</span>
+                </button>
+              )}
             </div>
 
             <div className="ac-voice-controls">
               <button
                 type="button"
                 className="ac-glass-circle is-lg"
-                onClick={() => {
-                  const next = !isPaused;
-                  pausedRef.current = next;
-                  setIsPaused(next);
-                  if (next) {
-                    stopSpeech();
-                    stopVoiceEngine();
-                  } else {
-                    setVoiceCaption('Listening…');
-                    startVoiceEngine();
-                  }
-                }}
+                onClick={handleTogglePause}
                 aria-label={isPaused ? 'Resume listening' : 'Pause listening'}
               >
-                {isPaused ? <Play size={20} strokeWidth={2.2} /> : <Pause size={20} strokeWidth={2.2} />}
+                {isPaused || liveStatus === 'error' || liveStatus === 'idle' ? (
+                  <Play size={20} strokeWidth={2.2} />
+                ) : (
+                  <Pause size={20} strokeWidth={2.2} />
+                )}
               </button>
 
               <div className="ac-voice-orb-wrap">
                 <span
                   className="ac-voice-ring is-r1"
-                  style={{ transform: `scale(${isPaused ? 1 : micScale})` }}
+                  style={{ transform: `scale(${isPaused || liveStatus !== 'live' ? 1 : micScale})` }}
                   aria-hidden="true"
                 />
                 <span
                   className="ac-voice-ring is-r2"
-                  style={{ transform: `scale(${isPaused ? 1 : 1 + (micScale - 1) * 1.45})` }}
+                  style={{
+                    transform: `scale(${isPaused || liveStatus !== 'live' ? 1 : 1 + (micScale - 1) * 1.45})`,
+                  }}
                   aria-hidden="true"
                 />
                 <button
                   type="button"
-                  className={`ac-voice-mic-btn ${isPaused ? 'is-paused' : ''}`}
-                  onClick={() => setIsPaused((v) => !v)}
+                  className={`ac-voice-mic-btn ${isPaused || liveStatus !== 'live' ? 'is-paused' : ''}`}
+                  onClick={handleTogglePause}
                   aria-label="Microphone control"
                 >
-                  {isPaused ? <MicOff size={28} strokeWidth={2.2} /> : <Mic size={30} strokeWidth={2.2} />}
+                  {isPaused || liveStatus !== 'live' ? (
+                    <MicOff size={28} strokeWidth={2.2} />
+                  ) : (
+                    <Mic size={30} strokeWidth={2.2} />
+                  )}
                 </button>
               </div>
 
@@ -883,10 +1093,10 @@ export default function AiCoach({ transactions: propTx }) {
                 type="button"
                 className="ac-glass-circle is-lg"
                 onClick={() => {
-                  stopSpeech();
+                  stopLiveSession();
                   setVoiceMode(false);
                 }}
-                aria-label="Close voice mode"
+                aria-label="End live voice session"
               >
                 <X size={21} strokeWidth={2.2} />
               </button>

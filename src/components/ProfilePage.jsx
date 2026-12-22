@@ -4,15 +4,18 @@ import {
   Camera,
   Calendar,
   Check,
+  Cloud,
   KeyRound,
   Lock,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   User,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { PinKeypadModal } from './PinLockGate';
 import { PWAInstallButton } from './PWAControls';
+import GoogleSignInButton from './GoogleSignInButton';
 
 function formatCreatedAt(dateStr) {
   if (!dateStr) return 'Recently joined';
@@ -38,6 +41,11 @@ export default function ProfilePage() {
     lockApp,
     logout,
     showToast,
+    firebaseUser,
+    isCloudSyncing,
+    lastSyncedAt,
+    loginWithGoogle,
+    syncNowWithCloud,
   } = useFinance();
 
   const fileInputRef = useRef(null);
@@ -46,6 +54,7 @@ export default function ProfilePage() {
   const [savedFlag, setSavedFlag] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinModalMode, setPinModalMode] = useState('setup');
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
 
   useEffect(() => {
     setName(currentUser?.name || '');
@@ -121,6 +130,24 @@ export default function ProfilePage() {
       );
     }
   };
+
+  const handleConnectGoogle = async () => {
+    setConnectingGoogle(true);
+    const res = await loginWithGoogle({ navigateAfter: false });
+    setConnectingGoogle(false);
+    if (res?.success) {
+      showToast?.('Google account connected for cloud sync!', 'success');
+    } else if (res?.error) {
+      showToast?.(res.error, 'info', 4500);
+    }
+  };
+
+  const formattedLastSync = (() => {
+    if (!lastSyncedAt) return '';
+    const d = new Date(lastSyncedAt);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  })();
 
   const initials = (name || currentUser?.name || 'U').trim().charAt(0).toUpperCase();
 
@@ -275,6 +302,48 @@ export default function ProfilePage() {
                 <span>Lock Now</span>
               </button>
             </div>
+          )}
+        </motion.section>
+
+        {/* Cloud Sync (Firebase) Card */}
+        <motion.section
+          className="profile-card"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="profile-security-row">
+            <div className="profile-security-info">
+              <span className={`profile-sec-icon ${firebaseUser ? 'is-on' : ''}`}>
+                <Cloud size={20} />
+              </span>
+              <div>
+                <h2 className="profile-sec-title">Cloud Sync</h2>
+                <p className="profile-sec-desc">
+                  {firebaseUser
+                    ? `${firebaseUser.email}${formattedLastSync ? ` · Synced ${formattedLastSync}` : ''}`
+                    : 'Back up your records securely with Google & Firebase'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {firebaseUser ? (
+            <button
+              type="button"
+              className="profile-secondary-btn profile-cloud-sync-btn"
+              onClick={syncNowWithCloud}
+              disabled={isCloudSyncing}
+            >
+              <RefreshCw size={15} className={isCloudSyncing ? 'is-spinning' : ''} />
+              <span>{isCloudSyncing ? 'Syncing…' : 'Sync Now'}</span>
+            </button>
+          ) : (
+            <GoogleSignInButton
+              onClick={handleConnectGoogle}
+              loading={connectingGoogle}
+              label="Connect Google Account"
+            />
           )}
         </motion.section>
 

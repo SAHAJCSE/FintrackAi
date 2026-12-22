@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import BrandLogo from './BrandLogo';
+import GoogleSignInButton from './GoogleSignInButton';
 import { translate } from '../utils/i18n';
 import '../login.css';
 
@@ -18,6 +19,7 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
 
   const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -41,6 +43,17 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
       if (!result.success) return setError(t(result.error));
       if (onLogin) onLogin(result.user);
     }, 220);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setGoogleLoading(true);
+    const result = await finance.loginWithGoogle();
+    setGoogleLoading(false);
+    if (!result?.success) {
+      return setError(result?.error || t('Google sign-in failed.'));
+    }
+    if (onLogin) onLogin(result.user);
   };
 
   return (
@@ -141,10 +154,21 @@ function Login({ onLogin, onNavigateToCreateAccount, onBackToHome }) {
                 </div>
               </div>
 
-              <button id="login-submit-btn" type="submit" className={`btn-login ${loading ? 'loading' : ''}`} disabled={loading}>
+              <button id="login-submit-btn" type="submit" className={`btn-login ${loading ? 'loading' : ''}`} disabled={loading || googleLoading}>
                 {loading ? <><span className="spinner" />{t('Signing in…')}</> : t('Log In')}
               </button>
             </form>
+
+            <div className="auth-or-divider" role="separator">
+              <span>{t('or')}</span>
+            </div>
+
+            <GoogleSignInButton
+              onClick={handleGoogleSignIn}
+              loading={googleLoading}
+              disabled={loading}
+              label={t('Sign in with Google')}
+            />
 
             <p className="signup-prompt">
               {t('Don’t have an account?')}{' '}
