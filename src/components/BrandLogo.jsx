@@ -5,7 +5,7 @@ import React from 'react';
  */
 export default function BrandLogo({ size = 'md', showWordmark = true, variant = 'badge', className = '' }) {
   const px = size === 'sm' ? 32 : size === 'lg' ? 46 : size === 'xl' ? 56 : 38;
-  const src = variant === 'mark' ? '/assets/fintrack-logo.png' : '/assets/fintrack-app-icon.webp';
+  const src = '/assets/aistudio/Gemini_Generated_Image__1__aad9d41a.png';
 
   return (
     <span className={`ft-brand-lockup ft-brand-${size} ${className}`}>

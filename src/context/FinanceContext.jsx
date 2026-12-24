@@ -3,12 +3,16 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { calculateFinancialSummary, getCategoryTotals, formatCurrency } from '../utils/finance';
 import { useFirebase, formatFriendlyCloudError } from './FirebaseProvider';
 import {
+  commitJarTransactionBatch,
+  deleteCloudBankAccount,
   deleteCloudJar,
   deleteCloudSubscription,
   deleteCloudTransaction,
+  upsertCloudBankAccount,
   upsertCloudJar,
   upsertCloudProfile,
   upsertCloudSettings,
+  upsertCloudSplitGroup,
   upsertCloudSubscription,
   upsertCloudTransaction,
 } from '../lib/firestoreSync';
@@ -22,10 +26,61 @@ export const STORAGE_KEY_CURRENT_USER = 'fintrack_current_user';
 export const STORAGE_KEY_JARS = 'fintrack-pro-jars';
 export const STORAGE_KEY_SPLIT = 'fintrack-pro-split';
 export const STORAGE_KEY_SUBSCRIPTIONS = 'fintrack_subscriptions_v2';
+export const STORAGE_KEY_BANK_ACCOUNTS = 'fintrack_bank_accounts_v1';
+export const STORAGE_KEY_ALERT_SETTINGS = 'fintrack_alert_settings_v1';
+export const STORAGE_KEY_DAILY_ALERT_QUOTA = 'fintrack_daily_alert_quota_v1';
+export const STORAGE_KEY_DISMISSED_ALERTS = 'fintrack_dismissed_alerts_v1';
 export const STORAGE_KEY_ONBOARDING = 'fintrack_onboarding_v1';
 const STORAGE_KEY_PIN_ENABLED = 'fintrack_pin_lock_enabled';
 const STORAGE_KEY_PIN_CODE = 'fintrack_pin_lock_code';
 const STORAGE_KEY_CLEAN_START = 'fintrack_clean_start_v1';
+export const MAX_GMAIL_ALERTS_PER_DAY = 3;
+
+const DEFAULT_ALERT_SETTINGS = {
+  lowBalanceEnabled: true,
+  lowBalanceThreshold: 100,
+  lowHealthScoreEnabled: true,
+  lowHealthScoreThreshold: 50,
+  syncPrimaryBankWithTx: true,
+};
+
+function getTodayQuotaDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getInitialDailyAlertQuota() {
+  const today = getTodayQuotaDateKey();
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_DAILY_ALERT_QUOTA);
+    if (!saved) return { date: today, counts: {} };
+    const parsed = JSON.parse(saved);
+    if (parsed && parsed.date === today && parsed.counts && typeof parsed.counts === 'object') {
+      return { date: today, counts: parsed.counts };
+    }
+  } catch {
+    // ignore
+  }
+  return { date: today, counts: {} };
+}
+
+function getInitialDismissedAlerts() {
+  const today = getTodayQuotaDateKey();
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_DISMISSED_ALERTS);
+    if (!saved) return { date: today, signatures: [] };
+    const parsed = JSON.parse(saved);
+    if (parsed && parsed.date === today && Array.isArray(parsed.signatures)) {
+      return { date: today, signatures: parsed.signatures };
+    }
+  } catch {
+    // ignore
+  }
+  return { date: today, signatures: [] };
+}
 
 export const starterJars = [
   { id: 'jar-emergency', name: 'Emergency fund', emoji: '🛡️', target: 50000, saved: 12500, color: '#34d399' },
@@ -67,6 +122,28 @@ function getInitialJars() {
 
 function getInitialSplitGroups() {
   return readCleanListFromStorage(STORAGE_KEY_SPLIT, seedSplitGroups);
+}
+
+function getInitialBankAccounts() {
+  return readCleanListFromStorage(STORAGE_KEY_BANK_ACCOUNTS, null);
+}
+
+function getInitialAlertSettings() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_ALERT_SETTINGS);
+    if (!saved) return DEFAULT_ALERT_SETTINGS;
+    const parsed = JSON.parse(saved);
+    return parsed && typeof parsed === 'object'
+      ? {
+          ...DEFAULT_ALERT_SETTINGS,
+          ...parsed,
+          lowBalanceThreshold: Math.max(0, Number(parsed.lowBalanceThreshold ?? 100) || 100),
+          lowHealthScoreThreshold: Math.min(95, Math.max(10, Number(parsed.lowHealthScoreThreshold ?? 50) || 50)),
+        }
+      : DEFAULT_ALERT_SETTINGS;
+  } catch {
+    return DEFAULT_ALERT_SETTINGS;
+  }
 }
 
 // Default registered users list (starts empty — users register real local accounts)
@@ -328,13 +405,17 @@ export function FinanceProvider({ children }) {
   const {
     authReady,
     firebaseUser,
+    gmailAccessToken,
+    hasGmailToken,
     isCloudSyncing,
     cloudError,
     lastSyncedAt,
     markSyncedNow,
     signInWithGooglePopup,
+    invalidateGmailToken,
     signOutGoogle,
     loadCloudData,
+    loadMoreTransactionsPage,
     syncSnapshotToCloud,
   } = useFirebase();
 
@@ -342,12 +423,18 @@ export function FinanceProvider({ children }) {
   const firebaseVerifiedRef = useRef(false);
   const hydratedUidRef = useRef(null);
   const lastCloudToastAtRef = useRef(0);
+  const txCursorRef = useRef(null);
+  const [hasMoreTransactions, setHasMoreTransactions] = useState(false);
+  const [isLoadingMoreTransactions, setIsLoadingMoreTransactions] = useState(false);
 
   useEffect(() => {
     firebaseUidRef.current = firebaseUser?.uid || null;
     firebaseVerifiedRef.current = Boolean(firebaseUser?.emailVerified);
     if (!firebaseUser) {
       hydratedUidRef.current = null;
+      txCursorRef.current = null;
+      setHasMoreTransactions(false);
+      setIsLoadingMoreTransactions(false);
     }
   }, [firebaseUser]);
 
@@ -432,6 +519,61 @@ export function FinanceProvider({ children }) {
           const updated = JSON.parse(e.newValue);
           if (Array.isArray(updated)) {
             setSplitGroups(updated);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  // Linked Indian Bank Accounts State (Synced with localStorage and storage events)
+  const [bankAccounts, setBankAccounts] = useState(getInitialBankAccounts);
+  const [alertSettings, setAlertSettings] = useState(getInitialAlertSettings);
+  const [dailyAlertQuota, setDailyAlertQuota] = useState(getInitialDailyAlertQuota);
+  const [dismissedAlerts, setDismissedAlerts] = useState(getInitialDismissedAlerts);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_BANK_ACCOUNTS, JSON.stringify(bankAccounts));
+    } catch (error) {
+      console.error('Failed to save bank accounts to localStorage:', error);
+    }
+  }, [bankAccounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ALERT_SETTINGS, JSON.stringify(alertSettings));
+    } catch (error) {
+      console.error('Failed to save alert settings to localStorage:', error);
+    }
+  }, [alertSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_DAILY_ALERT_QUOTA, JSON.stringify(dailyAlertQuota));
+    } catch (error) {
+      console.error('Failed to save daily alert quota to localStorage:', error);
+    }
+  }, [dailyAlertQuota]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_DISMISSED_ALERTS, JSON.stringify(dismissedAlerts));
+    } catch (error) {
+      console.error('Failed to save dismissed alerts to localStorage:', error);
+    }
+  }, [dismissedAlerts]);
+
+  useEffect(() => {
+    const handleStorageChange = (e) => {
+      if (e.key === STORAGE_KEY_BANK_ACCOUNTS && e.newValue) {
+        try {
+          const updated = JSON.parse(e.newValue);
+          if (Array.isArray(updated)) {
+            setBankAccounts(updated);
           }
         } catch {
           // ignore
@@ -533,6 +675,7 @@ export function FinanceProvider({ children }) {
     if (path === '/jars' || path === '/money-jars') return 'jars';
     if (path === '/split' || path === '/split-bill' || path === '/split-bills') return 'split';
     if (path === '/subscriptions' || path === '/subscription' || path === '/recurring') return 'subscriptions';
+    if (path === '/accounts' || path === '/bank-accounts' || path === '/banks') return 'accounts';
     if (path === '/transactions' || path === '/transaction' || path === '/all-transactions') return 'transactions';
     if (path === '/statistics' || path === '/stats' || path === '/categories') return 'statistics';
     if (path === '/profile') return 'profile';
@@ -560,6 +703,7 @@ export function FinanceProvider({ children }) {
       jars: '/jars',
       split: '/split',
       subscriptions: '/subscriptions',
+      accounts: '/accounts',
       profile: '/profile',
       login: '/login',
       register: '/register',
@@ -676,6 +820,16 @@ export function FinanceProvider({ children }) {
     splitGroupsRef.current = splitGroups;
   }, [splitGroups]);
 
+  const bankAccountsRef = useRef(bankAccounts);
+  useEffect(() => {
+    bankAccountsRef.current = bankAccounts;
+  }, [bankAccounts]);
+
+  const alertSettingsRef = useRef(alertSettings);
+  useEffect(() => {
+    alertSettingsRef.current = alertSettings;
+  }, [alertSettings]);
+
   const onboardingRef = useRef(onboarding);
   useEffect(() => {
     onboardingRef.current = onboarding;
@@ -733,6 +887,14 @@ export function FinanceProvider({ children }) {
     if (Array.isArray(cloud.splitGroups) && cloud.splitGroups.length > 0) {
       setSplitGroups(cloud.splitGroups);
     }
+    if (Array.isArray(cloud.bankAccounts) && cloud.bankAccounts.length > 0) {
+      setBankAccounts(
+        cloud.bankAccounts.map((acc) => ({
+          ...acc,
+          balance: Number(acc.balance) || 0,
+        }))
+      );
+    }
     if (cloud.settings && typeof cloud.settings === 'object') {
       if (cloud.settings.categoryBudgets && typeof cloud.settings.categoryBudgets === 'object') {
         setCategoryBudgets((prev) => ({ ...prev, ...cloud.settings.categoryBudgets }));
@@ -747,7 +909,35 @@ export function FinanceProvider({ children }) {
     if (cloud.profile?.photoUrl && typeof cloud.profile.photoUrl === 'string' && cloud.profile.photoUrl.startsWith('https://')) {
       setProfilePhoto((prev) => prev || cloud.profile.photoUrl);
     }
+    txCursorRef.current = cloud.nextTxCursor || null;
+    setHasMoreTransactions(Boolean(cloud.hasMoreTransactions));
   }, []);
+
+  const loadMoreTransactions = useCallback(async () => {
+    const uid = firebaseUidRef.current;
+    const cursor = txCursorRef.current;
+    if (!uid || !cursor || isLoadingMoreTransactions) return;
+
+    setIsLoadingMoreTransactions(true);
+    try {
+      const page = await loadMoreTransactionsPage(uid, cursor);
+      if (page && Array.isArray(page.transactions) && page.transactions.length > 0) {
+        setTransactions((prev) => {
+          const existingIds = new Set((Array.isArray(prev) ? prev : []).map((tx) => String(tx.id)));
+          const additions = page.transactions
+            .filter((tx) => !existingIds.has(String(tx.id)))
+            .map((tx) => ({ ...tx, amount: Number(tx.amount) || 0 }));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
+      txCursorRef.current = page?.nextTxCursor || null;
+      setHasMoreTransactions(Boolean(page?.hasMoreTransactions));
+    } catch (error) {
+      showToast(formatFriendlyCloudError(error), 'info', 4500);
+    } finally {
+      setIsLoadingMoreTransactions(false);
+    }
+  }, [isLoadingMoreTransactions, loadMoreTransactionsPage, showToast]);
 
   // Re-hydrate once per session when Firebase restores a signed-in Google user
   useEffect(() => {
@@ -768,21 +958,56 @@ export function FinanceProvider({ children }) {
 
   // Route synchronisation is handled natively by react-router-dom
 
-  // 6. Centralized Transaction Actions (Immutable state updates)
+  const applyBankBalanceDelta = useCallback((accountId, delta) => {
+    const numericDelta = Number(delta) || 0;
+    if (!accountId || numericDelta === 0) return;
+
+    const target = bankAccountsRef.current.find((acc) => acc.id === accountId);
+    if (!target) return;
+
+    const nextBalance = Math.round(((Number(target.balance) || 0) + numericDelta) * 100) / 100;
+    const updatedAcc = { ...target, balance: nextBalance };
+
+    setBankAccounts((prev) =>
+      prev.map((acc) => (acc.id === accountId ? updatedAcc : acc))
+    );
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudBankAccount(uid, updatedAcc));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
+
+  // 6. Centralized Transaction Actions (Immutable state updates + synced bank balances)
   const addTransaction = useCallback((newTx) => {
     if (!newTx) return;
-    const numericAmount = typeof newTx.amount === 'number'
-      ? newTx.amount
-      : Number(newTx.amount) || 0;
+    const { skipBankSync, ...cleanNewTx } = newTx;
+    const numericAmount = typeof cleanNewTx.amount === 'number'
+      ? cleanNewTx.amount
+      : Number(cleanNewTx.amount) || 0;
+
+    let syncedBank = null;
+    if (!skipBankSync) {
+      if (cleanNewTx.bankAccountId) {
+        syncedBank = bankAccountsRef.current.find((acc) => acc.id === cleanNewTx.bankAccountId) || null;
+      } else if (alertSettingsRef.current.syncPrimaryBankWithTx && bankAccountsRef.current.length > 0) {
+        syncedBank = bankAccountsRef.current.find((acc) => acc.isPrimary) || bankAccountsRef.current[0] || null;
+      }
+    }
 
     const formattedTx = {
-      id: newTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
-      merchant: newTx.merchant ? String(newTx.merchant).trim() : 'Expense',
+      id: cleanNewTx.id || (Date.now() + Math.floor(Math.random() * 1000)),
+      merchant: cleanNewTx.merchant ? String(cleanNewTx.merchant).trim() : 'Expense',
       amount: numericAmount,
-      category: newTx.category ? String(newTx.category).trim() : 'Food',
-      date: newTx.date || new Date().toISOString().split('T')[0],
-      ...newTx,
+      category: cleanNewTx.category ? String(cleanNewTx.category).trim() : 'Food',
+      date: cleanNewTx.date || new Date().toISOString().split('T')[0],
+      ...cleanNewTx,
     };
+
+    if (syncedBank) {
+      formattedTx.bankAccountId = syncedBank.id;
+      formattedTx.bankLabel = `${syncedBank.bankName} ••${syncedBank.last4}`;
+    }
 
     formattedTx.merchant = formattedTx.merchant || 'Expense';
     formattedTx.amount = numericAmount;
@@ -793,16 +1018,21 @@ export function FinanceProvider({ children }) {
       return [formattedTx, ...currentArr];
     });
 
+    if (syncedBank && numericAmount !== 0) {
+      applyBankBalanceDelta(syncedBank.id, numericAmount);
+    }
+
     const uid = getActiveCloudUid();
     if (uid) {
       runCloudMutation(upsertCloudTransaction(uid, formattedTx));
     }
-  }, [getActiveCloudUid, runCloudMutation]);
+  }, [applyBankBalanceDelta, getActiveCloudUid, runCloudMutation]);
 
   const updateTransaction = useCallback((id, updatedData) => {
     if (id === undefined || id === null || !updatedData) return;
     const existing = transactionsRef.current.find((tx) => tx.id === id);
     let merged = null;
+    let amountDelta = 0;
     if (existing) {
       merged = {
         ...existing,
@@ -813,6 +1043,7 @@ export function FinanceProvider({ children }) {
         merged.amount = typeof updatedData.amount === 'number'
           ? updatedData.amount
           : Number(updatedData.amount) || 0;
+        amountDelta = merged.amount - (Number(existing.amount) || 0);
       }
     }
 
@@ -836,24 +1067,33 @@ export function FinanceProvider({ children }) {
       });
     });
 
+    if (existing?.bankAccountId && amountDelta !== 0) {
+      applyBankBalanceDelta(existing.bankAccountId, amountDelta);
+    }
+
     const uid = getActiveCloudUid();
     if (uid && merged) {
       runCloudMutation(upsertCloudTransaction(uid, merged));
     }
-  }, [getActiveCloudUid, runCloudMutation]);
+  }, [applyBankBalanceDelta, getActiveCloudUid, runCloudMutation]);
 
   const deleteTransaction = useCallback((id) => {
     if (id === undefined || id === null) return;
+    const existing = transactionsRef.current.find((tx) => tx.id === id);
     setTransactions((prev) => {
       if (!Array.isArray(prev)) return [];
       return prev.filter((tx) => tx.id !== id);
     });
 
+    if (existing?.bankAccountId && Number(existing.amount)) {
+      applyBankBalanceDelta(existing.bankAccountId, -(Number(existing.amount) || 0));
+    }
+
     const uid = getActiveCloudUid();
     if (uid) {
       runCloudMutation(deleteCloudTransaction(uid, id));
     }
-  }, [getActiveCloudUid, runCloudMutation]);
+  }, [applyBankBalanceDelta, getActiveCloudUid, runCloudMutation]);
 
   const updateCategoryBudget = useCallback((category, amount) => {
     if (!category) return;
@@ -1046,21 +1286,6 @@ export function FinanceProvider({ children }) {
       }));
   }, [subscriptionsList, deletedSubscriptions]);
 
-  const isDemoSubscriptions = useMemo(() => {
-    const starterIds = new Set(starterSubscriptions.map((s) => s.id));
-    return subscriptions.some((sub) => starterIds.has(sub.id));
-  }, [subscriptions]);
-
-  const isDemoJars = useMemo(() => {
-    const starterIds = new Set(starterJars.map((j) => j.id));
-    return jars.some((jar) => starterIds.has(jar.id));
-  }, [jars]);
-
-  const isDemoSplit = useMemo(() => {
-    const starterIds = new Set(seedSplitGroups.map((g) => g.id));
-    return splitGroups.some((grp) => starterIds.has(grp.id));
-  }, [splitGroups]);
-
   // 8. Other Action Handlers
 
   const addSubscription = useCallback((newSub) => {
@@ -1164,7 +1389,7 @@ export function FinanceProvider({ children }) {
     }
   }, [getActiveCloudUid, runCloudMutation]);
 
-  // Jars Action Handlers (Live synced with transactions & state)
+  // Jars Action Handlers (Atomic batched write for jar balance + ledger entry)
   const updateJar = useCallback((id, newSaved, options = {}) => {
     const jar = jarsRef.current.find((j) => j.id === id);
     if (!jar) return;
@@ -1173,22 +1398,25 @@ export function FinanceProvider({ children }) {
     const delta = updatedSaved - prevSaved;
     const updatedJar = { ...jar, saved: updatedSaved };
 
+    let ledgerTx = null;
     if (delta !== 0 && options.logTransaction !== false) {
-      addTransaction({
+      ledgerTx = {
+        id: Date.now() + Math.floor(Math.random() * 1000),
         merchant: delta > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
         amount: -delta,
         category: 'Savings',
         date: new Date().toISOString().split('T')[0],
-      });
+      };
+      setTransactions((prev) => [ledgerTx, ...(Array.isArray(prev) ? prev : [])]);
     }
 
     setJars((prev) => prev.map((j) => (j.id === id ? updatedJar : j)));
 
     const uid = getActiveCloudUid();
     if (uid) {
-      runCloudMutation(upsertCloudJar(uid, updatedJar));
+      runCloudMutation(commitJarTransactionBatch(uid, updatedJar, ledgerTx));
     }
-  }, [addTransaction, getActiveCloudUid, runCloudMutation]);
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const depositToJar = useCallback((id, amount) => {
     const jar = jarsRef.current.find((j) => j.id === id);
@@ -1197,20 +1425,22 @@ export function FinanceProvider({ children }) {
     const updatedSaved = Math.max(0, (Number(jar.saved) || 0) + num);
     const updatedJar = { ...jar, saved: updatedSaved };
 
-    addTransaction({
+    const ledgerTx = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
       merchant: num > 0 ? `Jar Deposit: ${jar.name}` : `Jar Withdrawal: ${jar.name}`,
       amount: -num,
       category: 'Savings',
       date: new Date().toISOString().split('T')[0],
-    });
+    };
 
+    setTransactions((prev) => [ledgerTx, ...(Array.isArray(prev) ? prev : [])]);
     setJars((prev) => prev.map((j) => (j.id === id ? updatedJar : j)));
 
     const uid = getActiveCloudUid();
     if (uid) {
-      runCloudMutation(upsertCloudJar(uid, updatedJar));
+      runCloudMutation(commitJarTransactionBatch(uid, updatedJar, ledgerTx));
     }
-  }, [addTransaction, getActiveCloudUid, runCloudMutation]);
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const addJar = useCallback((newJar) => {
     const COLORS = ['#34d399', '#60a5fa', '#fbbf24', '#f472b6', '#a78bfa', '#fb923c'];
@@ -1241,6 +1471,425 @@ export function FinanceProvider({ children }) {
 
   const totalJarsSaved = useMemo(() => jars.reduce((sum, j) => sum + (Number(j.saved) || 0), 0), [jars]);
   const totalJarsTarget = useMemo(() => jars.reduce((sum, j) => sum + (Number(j.target) || 0), 0), [jars]);
+
+  // Linked Indian Bank Accounts CRUD & derived balance
+  const addBankAccount = useCallback((newAccount) => {
+    if (!newAccount) return null;
+    const digits = String(newAccount.last4 || '').replace(/\D/g, '').slice(-4).padStart(4, '0');
+    const shouldBePrimary = newAccount.isPrimary ?? bankAccountsRef.current.length === 0;
+    const created = {
+      id: newAccount.id || `bank-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      bankName: String(newAccount.bankName || 'Indian Bank').trim().slice(0, 80),
+      accountType: newAccount.accountType || 'Savings',
+      last4: digits,
+      balance: Number(newAccount.balance) || 0,
+      upiId: String(newAccount.upiId || '').trim().slice(0, 80),
+      ifsc: String(newAccount.ifsc || '').trim().toUpperCase().slice(0, 16),
+      color: newAccount.color || '#0f766e',
+      isPrimary: Boolean(shouldBePrimary),
+    };
+
+    const prevList = bankAccountsRef.current;
+    const demotedList = shouldBePrimary
+      ? prevList.map((acc) => (acc.isPrimary ? { ...acc, isPrimary: false } : acc))
+      : prevList;
+    setBankAccounts([created, ...demotedList]);
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudBankAccount(uid, created));
+      if (shouldBePrimary) {
+        demotedList.forEach((acc, idx) => {
+          if (prevList[idx]?.isPrimary) {
+            runCloudMutation(upsertCloudBankAccount(uid, acc));
+          }
+        });
+      }
+    }
+    return created;
+  }, [getActiveCloudUid, runCloudMutation]);
+
+  const updateBankAccount = useCallback((id, updatedFields) => {
+    if (!id || !updatedFields) return;
+    const existing = bankAccountsRef.current.find((a) => a.id === id);
+    if (!existing) return;
+
+    const cleanFields = { ...updatedFields };
+    if (cleanFields.last4 !== undefined) {
+      cleanFields.last4 = String(cleanFields.last4).replace(/\D/g, '').slice(-4).padStart(4, '0');
+    }
+    if (cleanFields.balance !== undefined) {
+      cleanFields.balance = Number(cleanFields.balance) || 0;
+    }
+    if (cleanFields.ifsc !== undefined) {
+      cleanFields.ifsc = String(cleanFields.ifsc).trim().toUpperCase().slice(0, 16);
+    }
+    const merged = { ...existing, ...cleanFields, id: existing.id };
+    const settingPrimary = Boolean(cleanFields.isPrimary);
+
+    setBankAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id === id) return merged;
+        return settingPrimary ? { ...acc, isPrimary: false } : acc;
+      })
+    );
+
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(upsertCloudBankAccount(uid, merged));
+      if (settingPrimary) {
+        bankAccountsRef.current.forEach((acc) => {
+          if (acc.id !== id && acc.isPrimary) {
+            runCloudMutation(upsertCloudBankAccount(uid, { ...acc, isPrimary: false }));
+          }
+        });
+      }
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
+
+  const deleteBankAccount = useCallback((id) => {
+    if (!id) return;
+    setBankAccounts((prev) => prev.filter((acc) => acc.id !== id));
+    const uid = getActiveCloudUid();
+    if (uid) {
+      runCloudMutation(deleteCloudBankAccount(uid, id));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
+
+  const totalBankBalance = useMemo(
+    () => bankAccounts.reduce((sum, acc) => sum + (Number(acc.balance) || 0), 0),
+    [bankAccounts]
+  );
+
+  // Continuous Sync-in Balance (< ₹100) & Low Health Score Alert Monitoring
+  const updateAlertSettings = useCallback((partial) => {
+    if (!partial || typeof partial !== 'object') return;
+    setAlertSettings((prev) => ({
+      ...prev,
+      ...partial,
+      lowBalanceThreshold: partial.lowBalanceThreshold !== undefined
+        ? Math.max(0, Number(partial.lowBalanceThreshold) || 0)
+        : prev.lowBalanceThreshold,
+      lowHealthScoreThreshold: partial.lowHealthScoreThreshold !== undefined
+        ? Math.min(95, Math.max(10, Number(partial.lowHealthScoreThreshold) || 50))
+        : prev.lowHealthScoreThreshold,
+    }));
+  }, []);
+
+  const balanceHealthStatus = useMemo(() => {
+    const balThreshold = Number(alertSettings.lowBalanceThreshold) || 100;
+    const healthThreshold = Number(alertSettings.lowHealthScoreThreshold) || 50;
+    const hasBankAccounts = bankAccounts.length > 0;
+    const hasTransactions = transactions.length > 0;
+
+    const lowBalanceAccounts = bankAccounts.filter((acc) => Number(acc.balance) < balThreshold);
+    const isTotalBankLow = hasBankAccounts && totalBankBalance < balThreshold;
+    const isNetBalanceLow = hasTransactions && financialSummary.totalBalance < balThreshold;
+
+    const isLowBalance = Boolean(
+      alertSettings.lowBalanceEnabled &&
+        (hasBankAccounts || hasTransactions) &&
+        (lowBalanceAccounts.length > 0 || isTotalBankLow || isNetBalanceLow)
+    );
+
+    const isLowHealthScore = Boolean(
+      alertSettings.lowHealthScoreEnabled &&
+        hasTransactions &&
+        financialSummary.healthScore > 0 &&
+        financialSummary.healthScore < healthThreshold
+    );
+
+    const reasons = [];
+    if (isLowBalance) {
+      if (lowBalanceAccounts.length > 0) {
+        lowBalanceAccounts.forEach((acc) => {
+          reasons.push(
+            `${acc.bankName} ••${acc.last4} balance (${formatCurrency(acc.balance)}) is below ${formatCurrency(balThreshold)}`
+          );
+        });
+      }
+      if (isNetBalanceLow) {
+        reasons.push(
+          `Synced FinTrack net balance (${formatCurrency(financialSummary.totalBalance)}) is below ${formatCurrency(balThreshold)}`
+        );
+      } else if (isTotalBankLow && lowBalanceAccounts.length === 0) {
+        reasons.push(
+          `Combined bank balance (${formatCurrency(totalBankBalance)}) is below ${formatCurrency(balThreshold)}`
+        );
+      }
+    }
+
+    if (isLowHealthScore) {
+      reasons.push(
+        `Financial Health Score is low at ${financialSummary.healthScore}/100 (target ≥ ${healthThreshold}/100)`
+      );
+    }
+
+    const alertSignature = isLowBalance || isLowHealthScore
+      ? [
+          isLowBalance ? 'BAL' : '',
+          lowBalanceAccounts.map((a) => String(a.id)).sort().join(','),
+          isNetBalanceLow ? 'NET' : '',
+          isLowHealthScore ? 'HLTH' : '',
+        ].join('|')
+      : '';
+
+    const recipientEmail = firebaseUser?.email || currentUser?.email || '';
+    const subjectParts = [];
+    if (isLowBalance) subjectParts.push(`Low Balance (< ₹${balThreshold})`);
+    if (isLowHealthScore) subjectParts.push(`Low Health Score (${financialSummary.healthScore}/100)`);
+    const suggestedSubject = subjectParts.length > 0
+      ? `FinTrack Alert: ${subjectParts.join(' & ')}`
+      : 'FinTrack Financial Status Summary';
+
+    const accountSummaryLines = bankAccounts.length > 0
+      ? bankAccounts
+          .map(
+            (acc) =>
+              `- ${acc.bankName} (${acc.accountType}, ••${acc.last4}): ${formatCurrency(acc.balance)}`
+          )
+          .join('\n')
+      : '- No Indian bank accounts linked yet.';
+
+    const suggestedBody = [
+      `Namaste ${currentUser?.name || 'there'},`,
+      '',
+      reasons.length > 0
+        ? 'FinTrack detected the following financial alert condition(s):'
+        : 'Here is your current FinTrack balance and health score report:',
+      ...(reasons.length > 0 ? reasons.map((r) => `• ${r}`) : ['• All balances and health metrics are healthy.']),
+      '',
+      'Current Synced Snapshot:',
+      `• Combined Bank Balance: ${formatCurrency(totalBankBalance)}`,
+      `• FinTrack Net Balance: ${formatCurrency(financialSummary.totalBalance)}`,
+      `• Monthly Income: ${formatCurrency(financialSummary.totalIncome)}`,
+      `• Monthly Expenses: ${formatCurrency(financialSummary.totalExpenses)}`,
+      `• Financial Health Score: ${financialSummary.healthScore}/100`,
+      '',
+      'Indian Bank Accounts:',
+      accountSummaryLines,
+      '',
+      'Sent from FinTrack Alert Monitor.',
+    ].join('\n');
+
+    const targetAccountKeys = [];
+    if (isLowBalance && lowBalanceAccounts.length > 0) {
+      lowBalanceAccounts.forEach((acc) => {
+        targetAccountKeys.push(`bank:${acc.id}`);
+      });
+    }
+    const ledgerAccountKey = `ledger:${currentUser?.id || firebaseUser?.uid || 'default'}`;
+    if (
+      isLowHealthScore ||
+      isNetBalanceLow ||
+      (isLowBalance && lowBalanceAccounts.length === 0) ||
+      targetAccountKeys.length === 0
+    ) {
+      targetAccountKeys.push(ledgerAccountKey);
+    }
+
+    return {
+      isLowBalance,
+      isLowHealthScore,
+      hasAnyAlert: isLowBalance || isLowHealthScore,
+      lowBalanceAccounts,
+      isTotalBankLow,
+      isNetBalanceLow,
+      healthScore: financialSummary.healthScore,
+      reasons,
+      alertSignature,
+      recipientEmail,
+      suggestedSubject,
+      suggestedBody,
+      targetAccountKeys,
+      ledgerAccountKey,
+    };
+  }, [
+    alertSettings,
+    bankAccounts,
+    currentUser?.email,
+    currentUser?.id,
+    currentUser?.name,
+    financialSummary,
+    firebaseUser?.email,
+    firebaseUser?.uid,
+    totalBankBalance,
+    transactions.length,
+  ]);
+
+  const alertQuotaStatus = useMemo(() => {
+    const today = getTodayQuotaDateKey();
+    const counts = dailyAlertQuota?.date === today ? (dailyAlertQuota.counts || {}) : {};
+    const targetKeys = balanceHealthStatus.targetAccountKeys || [balanceHealthStatus.ledgerAccountKey || 'ledger:default'];
+    const bankLabelMap = new Map(
+      bankAccounts.map((acc) => [`bank:${acc.id}`, `${acc.bankName} ••${acc.last4}`])
+    );
+
+    const perAccount = targetKeys.map((key) => {
+      const used = Math.max(0, Number(counts[key] || 0));
+      const label = key.startsWith('bank:')
+        ? (bankLabelMap.get(key) || 'Bank Account')
+        : 'FinTrack Account';
+      return {
+        key,
+        label,
+        used,
+        remaining: Math.max(0, MAX_GMAIL_ALERTS_PER_DAY - used),
+        cap: MAX_GMAIL_ALERTS_PER_DAY,
+        isCapped: used >= MAX_GMAIL_ALERTS_PER_DAY,
+      };
+    });
+
+    const eligibleAccountKeys = perAccount.filter((item) => !item.isCapped).map((item) => item.key);
+    const isCapReached = perAccount.length > 0 && eligibleAccountKeys.length === 0;
+    const referenceItems = eligibleAccountKeys.length > 0
+      ? perAccount.filter((item) => !item.isCapped)
+      : perAccount;
+    const usedToday = referenceItems.length > 0
+      ? Math.max(...referenceItems.map((item) => item.used))
+      : 0;
+    const remainingToday = Math.max(0, MAX_GMAIL_ALERTS_PER_DAY - usedToday);
+
+    return {
+      cap: MAX_GMAIL_ALERTS_PER_DAY,
+      date: today,
+      counts,
+      targetAccountKeys: targetKeys,
+      eligibleAccountKeys,
+      perAccount,
+      usedToday,
+      remainingToday,
+      isCapReached,
+    };
+  }, [dailyAlertQuota, balanceHealthStatus.targetAccountKeys, balanceHealthStatus.ledgerAccountKey, bankAccounts]);
+
+  const lastTriggeredAlertSigRef = useRef('');
+  const [pendingGmailAlert, setPendingGmailAlert] = useState(null);
+  const [alertModalOpen, setAlertModalOpen] = useState(false);
+
+  const recordDismissedAlertSignature = useCallback((sig) => {
+    if (!sig) return;
+    const today = getTodayQuotaDateKey();
+    setDismissedAlerts((prev) => {
+      const existing = prev?.date === today && Array.isArray(prev.signatures) ? prev.signatures : [];
+      if (existing.includes(sig)) return prev?.date === today ? prev : { date: today, signatures: existing };
+      return { date: today, signatures: [...existing, sig] };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setPendingGmailAlert(null);
+      setAlertModalOpen(false);
+      lastTriggeredAlertSigRef.current = '';
+      return;
+    }
+
+    if (!balanceHealthStatus.hasAnyAlert) {
+      setPendingGmailAlert(null);
+      lastTriggeredAlertSigRef.current = '';
+      return;
+    }
+
+    if (alertQuotaStatus.isCapReached) {
+      setPendingGmailAlert(null);
+      return;
+    }
+
+    const today = getTodayQuotaDateKey();
+    const dismissedToday = dismissedAlerts?.date === today && Array.isArray(dismissedAlerts.signatures)
+      ? dismissedAlerts.signatures
+      : [];
+
+    if (
+      balanceHealthStatus.alertSignature &&
+      dismissedToday.includes(balanceHealthStatus.alertSignature)
+    ) {
+      lastTriggeredAlertSigRef.current = balanceHealthStatus.alertSignature;
+      return;
+    }
+
+    if (
+      balanceHealthStatus.alertSignature &&
+      balanceHealthStatus.alertSignature !== lastTriggeredAlertSigRef.current
+    ) {
+      lastTriggeredAlertSigRef.current = balanceHealthStatus.alertSignature;
+      // Show a quiet, dismissible banner only — never force open the Gmail sign-in modal automatically
+      setPendingGmailAlert({
+        signature: balanceHealthStatus.alertSignature,
+        isLowBalance: balanceHealthStatus.isLowBalance,
+        isLowHealthScore: balanceHealthStatus.isLowHealthScore,
+        reasons: balanceHealthStatus.reasons,
+        recipientEmail: balanceHealthStatus.recipientEmail,
+        subject: balanceHealthStatus.suggestedSubject,
+        bodyText: balanceHealthStatus.suggestedBody,
+        targetAccountKeys: alertQuotaStatus.eligibleAccountKeys,
+        detectedAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      });
+    }
+  }, [isLoggedIn, balanceHealthStatus, alertQuotaStatus, dismissedAlerts]);
+
+  const openGmailAlertReview = useCallback((overrideBody = null, overrideTargetAccountKeys = null) => {
+    const resolvedKeys = Array.isArray(overrideTargetAccountKeys) && overrideTargetAccountKeys.length > 0
+      ? overrideTargetAccountKeys
+      : (alertQuotaStatus.eligibleAccountKeys.length > 0
+          ? alertQuotaStatus.eligibleAccountKeys
+          : alertQuotaStatus.targetAccountKeys);
+
+    setPendingGmailAlert({
+      signature: balanceHealthStatus.alertSignature || `manual-${Date.now()}`,
+      isLowBalance: balanceHealthStatus.isLowBalance,
+      isLowHealthScore: balanceHealthStatus.isLowHealthScore,
+      reasons: balanceHealthStatus.reasons,
+      recipientEmail: balanceHealthStatus.recipientEmail,
+      subject: balanceHealthStatus.suggestedSubject,
+      bodyText: overrideBody || balanceHealthStatus.suggestedBody,
+      targetAccountKeys: resolvedKeys,
+      detectedAt: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    });
+    setAlertModalOpen(true);
+  }, [balanceHealthStatus, alertQuotaStatus]);
+
+  const dismissPendingGmailAlert = useCallback(() => {
+    setAlertModalOpen(false);
+    if (pendingGmailAlert?.signature) {
+      recordDismissedAlertSignature(pendingGmailAlert.signature);
+      setPendingGmailAlert(null);
+    }
+  }, [pendingGmailAlert?.signature, recordDismissedAlertSignature]);
+
+  const clearPendingGmailAlertBanner = useCallback(() => {
+    setAlertModalOpen(false);
+    if (pendingGmailAlert?.signature) {
+      recordDismissedAlertSignature(pendingGmailAlert.signature);
+    }
+    setPendingGmailAlert(null);
+  }, [pendingGmailAlert?.signature, recordDismissedAlertSignature]);
+
+  const markGmailAlertSent = useCallback((signature, accountKeys = null) => {
+    if (signature) {
+      lastTriggeredAlertSigRef.current = signature;
+      recordDismissedAlertSignature(signature);
+    }
+    const keysToIncrement = Array.isArray(accountKeys) && accountKeys.length > 0
+      ? accountKeys
+      : (alertQuotaStatus.eligibleAccountKeys.length > 0
+          ? alertQuotaStatus.eligibleAccountKeys
+          : alertQuotaStatus.targetAccountKeys);
+
+    const today = getTodayQuotaDateKey();
+    setDailyAlertQuota((prev) => {
+      const baseCounts = prev?.date === today && prev.counts ? { ...prev.counts } : {};
+      keysToIncrement.forEach((key) => {
+        if (!key) return;
+        baseCounts[key] = Math.min(MAX_GMAIL_ALERTS_PER_DAY, Number(baseCounts[key] || 0) + 1);
+      });
+      return { date: today, counts: baseCounts };
+    });
+
+    setAlertModalOpen(false);
+    setPendingGmailAlert(null);
+  }, [alertQuotaStatus, recordDismissedAlertSignature]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -1302,6 +1951,7 @@ export function FinanceProvider({ children }) {
       jars: '/jars',
       split: '/split',
       subscriptions: '/subscriptions',
+      accounts: '/accounts',
       profile: '/profile',
       login: '/login',
       register: '/register',
@@ -1504,6 +2154,7 @@ export function FinanceProvider({ children }) {
     setJars([]);
     setSplitGroups([]);
     setSubscriptionsList([]);
+    setBankAccounts([]);
     try {
       localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
     } catch (err) {
@@ -1572,6 +2223,7 @@ export function FinanceProvider({ children }) {
     setJars([]);
     setSplitGroups([]);
     setSubscriptionsList([]);
+    setBankAccounts([]);
     try {
       localStorage.setItem(STORAGE_KEY_CURRENT_USER, JSON.stringify(sessionUser));
     } catch (err) {
@@ -1630,7 +2282,7 @@ export function FinanceProvider({ children }) {
     if (navigateAfter) {
       navigateTo('dashboard', '/dashboard');
     }
-    return { success: true, user: sessionUser };
+    return { success: true, user: sessionUser, accessToken: res.accessToken || null };
   }, [hydrateFromCloud, loadCloudData, navigateTo, profilePhoto, showToast, signInWithGooglePopup]);
 
   const syncNowWithCloud = useCallback(async () => {
@@ -1655,14 +2307,26 @@ export function FinanceProvider({ children }) {
       subscriptions: subscriptionsRef.current,
       jars: jarsRef.current,
       splitGroups: splitGroupsRef.current,
+      bankAccounts: bankAccountsRef.current,
     });
     if (result?.synced) {
-      showToast('Synced to Firebase cloud!', 'success');
+      if (result.writeCount === 0) {
+        showToast('Everything is already up to date in the cloud.', 'info');
+      } else {
+        showToast(`Synced ${result.writeCount} change${result.writeCount === 1 ? '' : 's'} to Firebase!`, 'success');
+      }
     } else if (result?.error) {
       showToast(result.error, 'info', 4500);
     }
     return result;
   }, [currentUser, firebaseUser, language, showToast, syncSnapshotToCloud, theme]);
+
+  const syncSplitGroup = useCallback((group) => {
+    const uid = getActiveCloudUid();
+    if (uid && group?.id) {
+      runCloudMutation(upsertCloudSplitGroup(uid, group));
+    }
+  }, [getActiveCloudUid, runCloudMutation]);
 
   const logout = useCallback(() => {
     hydratedUidRef.current = null;
@@ -1701,9 +2365,6 @@ export function FinanceProvider({ children }) {
     spendingCategories,
     subscriptions,
     subscriptionsList,
-    isDemoSubscriptions,
-    isDemoJars,
-    isDemoSplit,
     addSubscription,
     updateSubscription,
     toggleSubscriptionPause,
@@ -1729,9 +2390,15 @@ export function FinanceProvider({ children }) {
     logout,
     authReady,
     firebaseUser,
+    gmailAccessToken,
+    hasGmailToken,
+    invalidateGmailToken,
     isCloudSyncing,
     cloudError,
     lastSyncedAt,
+    hasMoreTransactions,
+    isLoadingMoreTransactions,
+    loadMoreTransactions,
 
     // Theme & Onboarding state & actions
     theme,
@@ -1757,6 +2424,27 @@ export function FinanceProvider({ children }) {
     // Split & Shared Expenses
     splitGroups,
     setSplitGroups,
+    syncSplitGroup,
+
+    // Linked Indian Bank Accounts & Alert Monitoring
+    bankAccounts,
+    setBankAccounts,
+    addBankAccount,
+    updateBankAccount,
+    deleteBankAccount,
+    totalBankBalance,
+    alertSettings,
+    updateAlertSettings,
+    balanceHealthStatus,
+    alertQuotaStatus,
+    maxGmailAlertsPerDay: MAX_GMAIL_ALERTS_PER_DAY,
+    pendingGmailAlert,
+    alertModalOpen,
+    setAlertModalOpen,
+    openGmailAlertReview,
+    dismissPendingGmailAlert,
+    clearPendingGmailAlertBanner,
+    markGmailAlertSent,
 
     // Navigation & UI state & actions
     activePage,
@@ -1800,9 +2488,6 @@ export function FinanceProvider({ children }) {
     spendingCategories,
     subscriptions,
     subscriptionsList,
-    isDemoSubscriptions,
-    isDemoJars,
-    isDemoSplit,
     addSubscription,
     updateSubscription,
     toggleSubscriptionPause,
@@ -1820,6 +2505,22 @@ export function FinanceProvider({ children }) {
     totalJarsSaved,
     totalJarsTarget,
     splitGroups,
+    syncSplitGroup,
+    bankAccounts,
+    addBankAccount,
+    updateBankAccount,
+    deleteBankAccount,
+    totalBankBalance,
+    alertSettings,
+    updateAlertSettings,
+    balanceHealthStatus,
+    alertQuotaStatus,
+    pendingGmailAlert,
+    alertModalOpen,
+    openGmailAlertReview,
+    dismissPendingGmailAlert,
+    clearPendingGmailAlertBanner,
+    markGmailAlertSent,
     currentUser,
     users,
     isLoggedIn,
@@ -1831,9 +2532,15 @@ export function FinanceProvider({ children }) {
     logout,
     authReady,
     firebaseUser,
+    gmailAccessToken,
+    hasGmailToken,
+    invalidateGmailToken,
     isCloudSyncing,
     cloudError,
     lastSyncedAt,
+    hasMoreTransactions,
+    isLoadingMoreTransactions,
+    loadMoreTransactions,
     theme,
     toggleTheme,
     onboarding,

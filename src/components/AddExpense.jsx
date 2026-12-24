@@ -147,6 +147,18 @@ function AddExpense({ onClose, defaultCategory }) {
   const [merchant, setMerchant] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
+  const bankAccounts = finance.bankAccounts || [];
+  const primaryBank = useMemo(
+    () => bankAccounts.find((acc) => acc.isPrimary) || bankAccounts[0] || null,
+    [bankAccounts]
+  );
+  const [selectedBankId, setSelectedBankId] = useState(() => primaryBank?.id || '');
+
+  useEffect(() => {
+    if (!selectedBankId && primaryBank?.id) {
+      setSelectedBankId(primaryBank.id);
+    }
+  }, [selectedBankId, primaryBank?.id]);
 
   // Custom categories + Settings modal
   const [customCats, setCustomCats] = useState(loadCustomCategories);
@@ -246,6 +258,11 @@ function AddExpense({ onClose, defaultCategory }) {
       amount: isIncome ? amountCheck.value : -amountCheck.value,
       category: cat,
       date: dateCheck.value,
+      ...(selectedBankId === '__none__'
+        ? { skipBankSync: true }
+        : selectedBankId
+          ? { bankAccountId: selectedBankId }
+          : {}),
     });
 
     const formatted = amountCheck.value.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US');
@@ -542,8 +559,8 @@ function AddExpense({ onClose, defaultCategory }) {
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="0"
-                      min="0.01"
-                      step="0.01"
+                      min="1"
+                      step="1"
                       enterKeyHint="done"
                     />
                   </div>
@@ -559,6 +576,27 @@ function AddExpense({ onClose, defaultCategory }) {
                     onChange={(e) => setDate(e.target.value)}
                   />
                 </label>
+
+                {bankAccounts.length > 0 && (
+                  <label className="ae-field">
+                    <span className="ae-field-label">
+                      {t('Linked Indian Bank (Auto-syncs balance)')}
+                    </span>
+                    <select
+                      className="ae-input"
+                      value={selectedBankId}
+                      onChange={(e) => setSelectedBankId(e.target.value)}
+                    >
+                      {bankAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.bankName} ••{acc.last4} ({currencySymbol}
+                          {Number(acc.balance || 0).toLocaleString('en-IN')})
+                        </option>
+                      ))}
+                      <option value="__none__">{t('Cash / Do not update bank balance')}</option>
+                    </select>
+                  </label>
+                )}
 
                 <button type="submit" className="ae-primary-btn">
                   <Check size={18} strokeWidth={2.5} />

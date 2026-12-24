@@ -1,0 +1,21 @@
+{
+  "firestore": {
+    "database": "ai-studio-fintrackai-b2c4b07b-7ee2-41a5-9260-5229448c7740",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

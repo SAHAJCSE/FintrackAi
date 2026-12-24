@@ -701,7 +701,7 @@ function NoSpendHeatmap({ transactions: propTransactions, onAddExpense: propOnAd
                 <input
                   type="number"
                   min="1"
-                  step="any"
+                  step="1"
                   placeholder="Amount"
                   value={newAmount}
                   onChange={(e) => setNewAmount(e.target.value)}

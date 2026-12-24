@@ -1,11 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  clearGoogleAccessToken,
   getGoogleAccessToken,
   signInWithGoogle,
   signOutFirebase,
   subscribeFirebaseAuth,
 } from '../lib/firebase';
-import { fetchUserCloudData, syncLocalSnapshotToCloud } from '../lib/firestoreSync';
+import {
+  fetchTransactionsPage,
+  fetchUserCloudData,
+  resetSyncCache,
+  syncLocalSnapshotToCloud,
+} from '../lib/firestoreSync';
 
 const FirebaseContext = createContext(null);
 
@@ -20,7 +26,8 @@ export function formatFriendlyCloudError(err) {
     return 'Popup blocked by browser. Please allow popups and try again.';
   }
   if (code === 'auth/unauthorized-domain' || raw.includes('auth/unauthorized-domain')) {
-    return 'This domain is not authorized in Firebase Auth settings yet.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Domain "${host}" is not authorized yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
   }
   if (code === 'auth/network-request-failed' || raw.includes('network-request-failed')) {
     return 'Network error. You can keep working offline and sync later.';
@@ -37,6 +44,7 @@ export function formatFriendlyCloudError(err) {
 export function FirebaseProvider({ children }) {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState(null);
+  const [gmailAccessToken, setGmailAccessToken] = useState(() => getGoogleAccessToken());
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const [cloudError, setCloudError] = useState('');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
@@ -47,6 +55,10 @@ export function FirebaseProvider({ children }) {
       setAuthReady(true);
       if (!user) {
         setCloudError('');
+        setGmailAccessToken(null);
+        resetSyncCache();
+      } else {
+        setGmailAccessToken(getGoogleAccessToken());
       }
     });
     return () => unsubscribe();
@@ -57,6 +69,7 @@ export function FirebaseProvider({ children }) {
     try {
       const { user, accessToken } = await signInWithGoogle();
       setFirebaseUser(user);
+      setGmailAccessToken(accessToken || null);
       return { success: true, user, accessToken };
     } catch (error) {
       const message = formatFriendlyCloudError(error);
@@ -65,9 +78,16 @@ export function FirebaseProvider({ children }) {
     }
   }, []);
 
+  const invalidateGmailToken = useCallback(() => {
+    clearGoogleAccessToken();
+    setGmailAccessToken(null);
+  }, []);
+
   const signOutGoogle = useCallback(async () => {
     setCloudError('');
     setLastSyncedAt(null);
+    setGmailAccessToken(null);
+    resetSyncCache();
     await signOutFirebase();
     setFirebaseUser(null);
   }, []);
@@ -91,10 +111,24 @@ export function FirebaseProvider({ children }) {
     }
   }, []);
 
+  const loadMoreTransactionsPage = useCallback(async (uid, cursor) => {
+    if (!uid || !cursor?.id) {
+      return { transactions: [], hasMoreTransactions: false, nextTxCursor: null };
+    }
+    setCloudError('');
+    try {
+      return await fetchTransactionsPage(uid, cursor);
+    } catch (error) {
+      const message = formatFriendlyCloudError(error);
+      setCloudError(message);
+      throw error;
+    }
+  }, []);
+
   const syncSnapshotToCloud = useCallback(async (snapshot) => {
     const uid = firebaseUser?.uid;
     if (!uid || !firebaseUser?.emailVerified) {
-      return { synced: false, error: 'Sign in with a verified Google account to sync.' };
+      return { synced: false, writeCount: 0, error: 'Sign in with a verified Google account to sync.' };
     }
     setIsCloudSyncing(true);
     setCloudError('');
@@ -107,7 +141,7 @@ export function FirebaseProvider({ children }) {
     } catch (error) {
       const message = formatFriendlyCloudError(error);
       setCloudError(message);
-      return { synced: false, error: message };
+      return { synced: false, writeCount: 0, error: message };
     } finally {
       setIsCloudSyncing(false);
     }
@@ -120,26 +154,33 @@ export function FirebaseProvider({ children }) {
   const value = useMemo(() => ({
     authReady,
     firebaseUser,
+    gmailAccessToken,
+    hasGmailToken: Boolean(gmailAccessToken),
     isCloudSyncing,
     cloudError,
     lastSyncedAt,
     setCloudError,
     markSyncedNow,
     signInWithGooglePopup,
+    invalidateGmailToken,
     signOutGoogle,
     loadCloudData,
+    loadMoreTransactionsPage,
     syncSnapshotToCloud,
     getGoogleAccessToken,
   }), [
     authReady,
     firebaseUser,
+    gmailAccessToken,
     isCloudSyncing,
     cloudError,
     lastSyncedAt,
     markSyncedNow,
     signInWithGooglePopup,
+    invalidateGmailToken,
     signOutGoogle,
     loadCloudData,
+    loadMoreTransactionsPage,
     syncSnapshotToCloud,
   ]);
 

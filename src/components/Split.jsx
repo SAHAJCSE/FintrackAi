@@ -158,6 +158,7 @@ export default function Split() {
   const currencySymbol = getCurrencySymbol(currency);
   const splitGroups = finance?.splitGroups || [];
   const setSplitGroups = finance?.setSplitGroups;
+  const syncSplitGroup = finance?.syncSplitGroup;
   const addTransaction = finance?.addTransaction;
   const showToast = finance?.showToast;
   const navigateTo = finance?.navigateTo;
@@ -432,31 +433,31 @@ export default function Split() {
         shares: participantShares.map(({ name, amount, percent }) => ({ name, amount, percent })),
         date: summary.date,
       };
+      const currentList = Array.isArray(finance?.splitGroups) ? finance.splitGroups : [];
+      const existingGroup = currentList.find((g) => g.id === 'quick-splits');
+      const nextGroup = existingGroup
+        ? {
+            ...existingGroup,
+            members: [...new Set([...(existingGroup.members || []), ...members])].slice(0, 20),
+            expenses: [expenseItem, ...(existingGroup.expenses || [])].slice(0, 50),
+          }
+        : {
+            id: 'quick-splits',
+            name: 'Split Bills',
+            emoji: '🧾',
+            members: members.slice(0, 20),
+            expenses: [expenseItem],
+          };
+
       setSplitGroups((prev) => {
         const list = Array.isArray(prev) ? prev : [];
         const existingIdx = list.findIndex((g) => g.id === 'quick-splits');
         if (existingIdx >= 0) {
-          return list.map((g, i) =>
-            i === existingIdx
-              ? {
-                  ...g,
-                  members: [...new Set([...(g.members || []), ...members])],
-                  expenses: [expenseItem, ...(g.expenses || [])],
-                }
-              : g
-          );
+          return list.map((g, i) => (i === existingIdx ? nextGroup : g));
         }
-        return [
-          {
-            id: 'quick-splits',
-            name: 'Split Bills',
-            emoji: '🧾',
-            members,
-            expenses: [expenseItem],
-          },
-          ...list,
-        ];
+        return [nextGroup, ...list];
       });
+      syncSplitGroup?.(nextGroup);
     }
 
     setLastSplitSummary(summary);
@@ -864,6 +865,7 @@ export default function Split() {
             <motion.form
               className="sb-sheet"
               onSubmit={handleSaveEditBill}
+              noValidate
               onClick={(e) => e.stopPropagation()}
               initial={{ y: 40, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -899,8 +901,8 @@ export default function Split() {
                   ref={editAmountRef}
                   type="number"
                   inputMode="decimal"
-                  min="0.01"
-                  step="0.01"
+                  min="1"
+                  step="1"
                   value={editAmount}
                   onChange={(e) => setEditAmount(e.target.value)}
                   placeholder="1230"
@@ -1177,18 +1179,25 @@ export default function Split() {
                             type="button"
                             className="sb-utility-btn is-danger"
                             onClick={() => {
+                              const currentList = Array.isArray(finance?.splitGroups) ? finance.splitGroups : [];
+                              const targetGroup = currentList.find((g) => g.id === selectedHistoryItem.groupId);
+                              const updatedGroup = targetGroup
+                                ? {
+                                    ...targetGroup,
+                                    expenses: (targetGroup.expenses || []).filter(
+                                      (x) => x.id !== selectedHistoryItem.id
+                                    ),
+                                  }
+                                : null;
+
                               setSplitGroups((prev) =>
                                 prev.map((g) =>
-                                  g.id === selectedHistoryItem.groupId
-                                    ? {
-                                        ...g,
-                                        expenses: (g.expenses || []).filter(
-                                          (x) => x.id !== selectedHistoryItem.id
-                                        ),
-                                      }
+                                  g.id === selectedHistoryItem.groupId && updatedGroup
+                                    ? updatedGroup
                                     : g
                                 )
                               );
+                              if (updatedGroup) syncSplitGroup?.(updatedGroup);
                               setSelectedHistoryItem(null);
                               showToast?.('Split removed from history', 'info');
                             }}

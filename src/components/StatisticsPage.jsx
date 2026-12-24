@@ -108,17 +108,16 @@ export default function StatisticsPage() {
       .sort((a, b) => b.value - a.value);
 
     // If empty, provide zeroed starter categories matching the clean 2-col legend style
-    if (list.length === 0 && flow === 'expense') {
-      return [
-        { name: 'Food', value: 0, color: SEGMENT_COLORS.Food },
-        { name: 'Rent', value: 0, color: SEGMENT_COLORS.Rent },
-        { name: 'Transport', value: 0, color: SEGMENT_COLORS.Transport },
-        { name: 'Bills', value: 0, color: SEGMENT_COLORS.Bills },
-        { name: 'Health', value: 0, color: SEGMENT_COLORS.Health },
-        { name: 'Entertainment', value: 0, color: SEGMENT_COLORS.Entertainment },
-        { name: 'Shopping', value: 0, color: SEGMENT_COLORS.Shopping },
-        { name: 'Others', value: 0, color: SEGMENT_COLORS.Others },
-      ];
+    if (list.length === 0) {
+      const defaults =
+        flow === 'expense'
+          ? ['Food', 'Rent', 'Transport', 'Bills', 'Health', 'Entertainment', 'Shopping', 'Others']
+          : ['Salary', 'Freelance', 'Investments', 'Others'];
+      return defaults.map((name) => ({
+        name,
+        value: 0,
+        color: getColor(name),
+      }));
     }
 
     return list;

@@ -5,7 +5,7 @@
 
 import React from 'react';
 
-function Panel({ title, badge, badgeTone = 'demo', action, onAction, children }) {
+function Panel({ title, badge, badgeTone = 'info', action, onAction, children }) {
   return (
     <section className="panel">
       <div className="panel-header">

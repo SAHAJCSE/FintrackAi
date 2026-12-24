@@ -721,7 +721,13 @@ export default function AiCoach({ transactions: propTx }) {
               </button>
 
               <div className="ac-brand-pill">
-                <span className="ac-brand-logo" aria-hidden="true">F</span>
+                <span className="ac-brand-logo" aria-hidden="true">
+                  <img
+                    src="/assets/aistudio/Gemini_Generated_Image__1__aad9d41a.png"
+                    alt=""
+                    className="ac-brand-logo-img"
+                  />
+                </span>
                 <div className="ac-brand-text">
                   <strong>FinTrack</strong>
                   <small>{t('AI Assistant')}</small>

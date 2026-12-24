@@ -20,6 +20,7 @@ import {
   Camera,
   PieChart,
   User,
+  Landmark,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import LanguageSelector from './LanguageSelector';
@@ -30,6 +31,7 @@ const MORE_FEATURES = [
   { label: 'Categories', desc: 'Category-wise spending ring', page: 'statistics', path: '/statistics', icon: PieChart },
   { label: 'Receipt Scanner', desc: 'Scan QR or OCR receipts', page: 'scanner', path: '/receipt-scanner', icon: ScanLine },
   { label: 'Subscriptions', desc: 'Recurring bills tracker', page: 'subscriptions', path: '/subscriptions', icon: Repeat },
+  { label: 'Indian Banks', desc: 'Linked banks, CSV & Gmail sync', page: 'accounts', path: '/accounts', icon: Landmark },
   { label: 'Health Score', desc: 'Financial wellness breakdown', page: 'health', path: '/health', icon: HeartPulse },
   { label: 'Voice Finance', desc: 'Speak to add transactions', page: 'voice', path: '/voice-finance', icon: Mic },
   { label: 'Activity Calendar', desc: 'No-spend streaks & heatmap', page: 'nospend', path: '/no-spend', icon: Calendar },

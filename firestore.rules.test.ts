@@ -15,4 +15,5 @@ export const DIRTY_DOZEN_CASES = [
   { id: 10, name: 'Value poisoning: 5000-char merchant or string amount', expected: 'PERMISSION_DENIED' },
   { id: 11, name: 'Unbounded SplitGroup arrays (>20 members or >50 expenses)', expected: 'PERMISSION_DENIED' },
   { id: 12, name: 'Updating cancelled transaction (terminal state locked)', expected: 'PERMISSION_DENIED' },
+  { id: 13, name: 'Date index poisoning or out-of-range numeric amount/monthlyIncome', expected: 'PERMISSION_DENIED' },
 ];

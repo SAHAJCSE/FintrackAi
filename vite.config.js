@@ -27,6 +27,38 @@ function localStocksApiPlugin() {
   };
 }
 
+function disableHmrSocketPlugin() {
+  let hmrDisabled = false;
+  return {
+    name: 'disable-hmr-socket',
+    enforce: 'post',
+    configResolved(config) {
+      hmrDisabled = config.server?.hmr === false || config.server?.ws === false;
+    },
+    transform(code, id) {
+      if (!hmrDisabled) return null;
+      if (id.replace(/\\/g, '/').endsWith('/vite/dist/client/client.mjs')) {
+        const transportPattern =
+          /const transport = normalizeModuleRunnerTransport\(\s*\(\(\) => \{[\s\S]*?\}\)\(\)\s*\);/;
+        if (!transportPattern.test(code)) {
+          this.warn('disable-hmr-socket: Could not find Vite client transport block to patch.');
+          return null;
+        }
+        const replacement = `const transport = normalizeModuleRunnerTransport({
+  connect() {},
+  disconnect() {},
+  send() {},
+});`;
+        return {
+          code: code.replace(transportPattern, replacement),
+          map: null,
+        };
+      }
+      return null;
+    },
+  };
+}
+
 // Standard Vite config for React with @ alias and env-backed /api/stocks proxy
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -47,6 +79,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       localStocksApiPlugin(),
+      disableHmrSocketPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
@@ -54,6 +87,7 @@ export default defineConfig(({ mode }) => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'assets/aistudio/Gemini_Generated_Image__1__aad9d41a.png',
           'assets/fintrack-app-icon.webp',
           'assets/fintrack-app-icon.png',
         ],
@@ -69,6 +103,12 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           orientation: 'portrait-primary',
           icons: [
+            {
+              src: '/assets/aistudio/Gemini_Generated_Image__1__aad9d41a.png',
+              sizes: '656x689',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
@@ -159,6 +199,8 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 3000,
       allowedHosts: true,
+      hmr: false,
+      ws: false,
       proxy: stockProxyConfig,
     },
     preview: {

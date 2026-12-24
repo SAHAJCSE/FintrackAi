@@ -17,12 +17,14 @@ import VoiceFinancePage from './components/comingSoon/VoiceFinancePage';
 import Jars from './components/Jars';
 import Split from './components/Split';
 import Subscriptions from './components/Subscriptions';
+import BankAccountsPage from './components/BankAccountsPage';
 import TransactionsPage from './components/TransactionsPage';
 import ToastContainer from './components/ToastContainer';
 import MobileBottomNav from './components/MobileBottomNav';
 import StatisticsPage from './components/StatisticsPage';
 import ProfilePage from './components/ProfilePage';
 import PinLockGate from './components/PinLockGate';
+import FinancialAlertMonitor from './components/FinancialAlertMonitor';
 import { OfflineIndicator } from './components/PWAControls';
 import SwipeTabPager, { SWIPE_TAB_ORDER } from './components/SwipeTabPager';
 
@@ -39,6 +41,8 @@ const REDIRECTS = [
   ['/split-bills', '/split'],
   ['/subscription', '/subscriptions'],
   ['/recurring', '/subscriptions'],
+  ['/bank-accounts', '/accounts'],
+  ['/banks', '/accounts'],
   ['/transaction', '/transactions'],
   ['/all-transactions', '/transactions'],
   ['/stats', '/statistics'],
@@ -128,6 +132,7 @@ function App() {
     <>
       <ToastContainer />
       <PinLockGate />
+      <FinancialAlertMonitor />
       <OfflineIndicator />
       {isAddExpenseOpen && <AddExpense onClose={closeAddExpense} defaultCategory={addExpenseDefaultCategory} />}
 
@@ -191,6 +196,7 @@ function App() {
         <Route path="/jars" element={renderPage('jars-page-wrapper', 'jars-main', <Jars />)} />
         <Route path="/split" element={renderPage('split-page-wrapper', 'split-main', <Split />)} />
         <Route path="/subscriptions" element={renderPage('subscriptions-page-wrapper', 'subscriptions-main', <Subscriptions onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
+        <Route path="/accounts" element={renderPage('bank-page-wrapper', 'bank-main', <BankAccountsPage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
         <Route path="/transactions" element={renderPage('transactions-page-wrapper', 'transactions-main', <TransactionsPage onBackToDashboard={goDashboard} onToggleSidebar={toggleSidebar} />)} />
         <Route path="/profile" element={renderPage('profile-page-wrapper', 'profile-main', <ProfilePage />)} />
         <Route path="/statistics" element={<ProtectedRoute><StatisticsPage /></ProtectedRoute>} />

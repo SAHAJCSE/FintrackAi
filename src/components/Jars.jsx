@@ -514,7 +514,7 @@ export default function Jars() {
                   <input
                     type="number"
                     min="1"
-                    step="any"
+                    step="1"
                     placeholder="Enter custom amount"
                     value={customAmount}
                     onChange={(e) => setCustomAmount(e.target.value)}

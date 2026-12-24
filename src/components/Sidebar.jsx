@@ -13,11 +13,12 @@ const navItems = [
   { label: 'Health', title: 'View financial health', page: 'health', path: '/health', icon: 'heart', action: 'onHealthClick' },
   { label: 'AI Coach', title: 'Open AI Coach', page: 'aicoach', path: '/ai-coach', icon: 'spark', action: 'onAiCoachClick' },
   { label: 'Scanner', title: 'Open receipt scanner', page: 'scanner', path: '/receipt-scanner', icon: 'receipt', action: 'onReceiptScannerClick' },
-  { label: 'Voice Finance', title: 'Voice finance management coming soon', page: 'voice', path: '/voice-finance', icon: 'microphone', action: 'onVoiceFinanceClick' },
+  { label: 'Voice Finance', title: 'Log expenses and income by voice', page: 'voice', path: '/voice-finance', icon: 'microphone', action: 'onVoiceFinanceClick' },
   { label: 'Activity Calendar', title: 'View activity calendar', page: 'nospend', path: '/no-spend', icon: 'calendar', action: 'onNoSpendClick' },
   { label: 'Money Jars', title: 'Manage savings goals and jars', page: 'jars', path: '/jars', icon: 'jar', action: 'onJarsClick' },
   { label: 'Split Bills', title: 'Track and split shared group expenses', page: 'split', path: '/split', icon: 'split', action: 'onSplitClick' },
   { label: 'Subscriptions', title: 'Manage all subscriptions & recurring payments', page: 'subscriptions', path: '/subscriptions', icon: 'subscription', action: 'onSubscriptionsClick' },
+  { label: 'Indian Banks', title: 'Link Indian bank accounts, CSV import & Gmail sync', page: 'accounts', path: '/accounts', icon: 'bank', action: 'onAccountsClick' },
   { label: 'Profile', title: 'Manage your profile and PIN lock', page: 'profile', path: '/profile', icon: 'user', action: 'onProfileClick' },
   { label: 'Preferences', title: 'Update your onboarding goals and income range', page: 'onboarding', path: '/onboarding', icon: 'sliders', action: 'onOnboardingClick' },
 ];
@@ -36,6 +37,7 @@ function NavIcon({ name }) {
     jar: <><path d="M8 3h8v2H8z" /><path d="M6 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V7z" /><path d="M9 11h6M9 15h4" /></>,
     split: <><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></>,
     subscription: <><rect x="2" y="5" width="20" height="14" rx="2.5" /><line x1="2" y1="10" x2="22" y2="10" /><path d="M6 15h4" /><circle cx="17" cy="15" r="1.5" /></>,
+    bank: <><path d="M3 10h18M4 10l8-6 8 6M6 10v8M10 10v8M14 10v8M18 10v8M3 18h18M2 21h20" /></>,
     zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
     sliders: <><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /><circle cx="9" cy="6" r="2" fill="currentColor" /><circle cx="15" cy="12" r="2" fill="currentColor" /><circle cx="11" cy="18" r="2" fill="currentColor" /></>,
     user: <><circle cx="12" cy="7" r="4" /><path d="M5.5 21a8.5 8.5 0 0 1 13 0" /></>,
@@ -97,6 +99,7 @@ function Sidebar(props) {
     onJarsClick,
     onSplitClick,
     onSubscriptionsClick,
+    onAccountsClick: () => finance.navigateTo('accounts', '/accounts'),
     onProfileClick: () => finance.navigateTo('profile', '/profile'),
     onOnboardingClick: () => finance.navigateTo('onboarding', '/onboarding'),
   };
@@ -144,6 +147,8 @@ function Sidebar(props) {
             ? ['split', 'split-bill', 'split-bills'].includes(activePage)
             : item.page === 'subscriptions'
             ? ['subscriptions', 'subscription', 'recurring'].includes(activePage)
+            : item.page === 'accounts'
+            ? ['accounts', 'bank-accounts', 'banks'].includes(activePage)
             : activePage === item.page;
 
           return (

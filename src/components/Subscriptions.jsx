@@ -1,14 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NumberFlow from '@number-flow/react';
 import {
-  Plus,
-  Calendar,
-  Info,
-  ChevronRight,
+  ArrowLeft,
   ArrowUpDown,
+  CheckCircle2,
+  Download,
+  Eye,
+  EyeOff,
+  Pause,
+  Play,
+  Plus,
   Repeat,
-  User,
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
@@ -20,7 +23,6 @@ const CATEGORIES = ['All', 'Entertainment', 'Food', 'Fitness', 'Productivity', '
 const POPULAR_BRANDS = [
   { name: 'Netflix', category: 'Entertainment', amount: 199 },
   { name: 'JioHotstar', category: 'Entertainment', amount: 299 },
-  { name: 'Hotstar', category: 'Entertainment', amount: 149 },
   { name: 'Spotify', category: 'Entertainment', amount: 119 },
   { name: 'YouTube Premium', category: 'Entertainment', amount: 149 },
   { name: 'Amazon Prime', category: 'Entertainment', amount: 299 },
@@ -42,58 +44,29 @@ const EMPTY_FORM = {
 
 function getBrandMeta(name = '', category = '') {
   const n = String(name).toLowerCase();
-  if (n.includes('netflix')) {
-    return { key: 'netflix', bg: '#111111', fg: '#E50914', tint: 'rgba(229,9,20,0.18)' };
-  }
-  if (n.includes('jiohotstar') || n.includes('jio hotstar') || n.includes('jiohitstar')) {
-    return { key: 'jiohotstar', bg: 'linear-gradient(135deg,#0f3ec7,#e11d74)', fg: '#fde047', tint: 'rgba(225,29,116,0.2)' };
+  if (n.includes('netflix')) return { key: 'netflix', bg: '#111111', fg: '#E50914' };
+  if (n.includes('jiohotstar') || n.includes('jio hotstar')) {
+    return { key: 'jiohotstar', bg: 'linear-gradient(135deg,#0f3ec7,#e11d74)', fg: '#fde047' };
   }
   if (n.includes('hotstar') || n.includes('disney')) {
-    return { key: 'hotstar', bg: 'linear-gradient(135deg,#091f5c,#0b63e5)', fg: '#fbbf24', tint: 'rgba(11,99,229,0.2)' };
+    return { key: 'hotstar', bg: 'linear-gradient(135deg,#091f5c,#0b63e5)', fg: '#fbbf24' };
   }
-  if (n.includes('spotify')) {
-    return { key: 'spotify', bg: '#1DB954', fg: '#041c0d', tint: 'rgba(29,185,84,0.2)' };
-  }
-  if (n.includes('youtube')) {
-    return { key: 'youtube', bg: '#FF0000', fg: '#ffffff', tint: 'rgba(255,0,0,0.18)' };
-  }
-  if (n.includes('prime') || n.includes('amazon')) {
-    return { key: 'prime', bg: '#00A8E1', fg: '#ffffff', tint: 'rgba(0,168,225,0.2)' };
-  }
-  if (n.includes('swiggy')) {
-    return { key: 'swiggy', bg: '#FC8019', fg: '#ffffff', tint: 'rgba(252,128,25,0.2)' };
-  }
-  if (n.includes('zomato')) {
-    return { key: 'zomato', bg: '#E23744', fg: '#ffffff', tint: 'rgba(226,55,68,0.2)' };
-  }
-  if (n.includes('sonyliv') || n.includes('sony')) {
-    return { key: 'sonyliv', bg: '#18181b', fg: '#fbbf24', tint: 'rgba(251,191,36,0.18)' };
-  }
-  if (n.includes('zee5') || n.includes('zee')) {
-    return { key: 'zee5', bg: '#6d28d9', fg: '#ffffff', tint: 'rgba(109,40,217,0.2)' };
-  }
-  if (n.includes('duolingo')) {
-    return { key: 'duolingo', bg: '#58CC02', fg: '#ffffff', tint: 'rgba(88,204,2,0.22)' };
-  }
-  if (n.includes('canva')) {
-    return { key: 'canva', bg: 'linear-gradient(135deg,#00c4cc,#7d2ae8)', fg: '#ffffff', tint: 'rgba(0,196,204,0.2)' };
-  }
-  if (n.includes('apple') || n.includes('icloud')) {
-    return { key: 'apple', bg: '#1f2937', fg: '#ffffff', tint: 'rgba(148,163,184,0.2)' };
-  }
-  if (n.includes('jio')) {
-    return { key: 'jio', bg: '#0f3cc9', fg: '#ffffff', tint: 'rgba(15,60,201,0.2)' };
-  }
-  if (n.includes('airtel')) {
-    return { key: 'airtel', bg: '#ed1c24', fg: '#ffffff', tint: 'rgba(237,28,36,0.2)' };
-  }
+  if (n.includes('spotify')) return { key: 'spotify', bg: '#1DB954', fg: '#041c0d' };
+  if (n.includes('youtube')) return { key: 'youtube', bg: '#FF0000', fg: '#ffffff' };
+  if (n.includes('prime') || n.includes('amazon')) return { key: 'prime', bg: '#00A8E1', fg: '#ffffff' };
+  if (n.includes('swiggy')) return { key: 'swiggy', bg: '#FC8019', fg: '#ffffff' };
+  if (n.includes('zomato')) return { key: 'zomato', bg: '#E23744', fg: '#ffffff' };
+  if (n.includes('canva')) return { key: 'canva', bg: 'linear-gradient(135deg,#00c4cc,#7d2ae8)', fg: '#ffffff' };
+  if (n.includes('apple') || n.includes('icloud')) return { key: 'apple', bg: '#1f2937', fg: '#ffffff' };
+  if (n.includes('jio')) return { key: 'jio', bg: '#0f3cc9', fg: '#ffffff' };
+  if (n.includes('airtel')) return { key: 'airtel', bg: '#ed1c24', fg: '#ffffff' };
   const color = getCategoryColor(category);
-  return { key: 'custom', bg: color, fg: '#ffffff', tint: `${color}2b`, category };
+  return { key: 'custom', bg: color, fg: '#ffffff' };
 }
 
-function BrandBadge({ name, category, size = 42 }) {
+function BrandBadge({ name, category, size = 40 }) {
   const meta = getBrandMeta(name, category);
-  const iconSize = Math.round(size * 0.56);
+  const iconSize = Math.round(size * 0.54);
 
   let glyph = null;
   if (meta.key === 'netflix') {
@@ -105,10 +78,7 @@ function BrandBadge({ name, category, size = 42 }) {
   } else if (meta.key === 'jiohotstar' || meta.key === 'hotstar') {
     glyph = (
       <svg viewBox="0 0 24 24" width={iconSize} height={iconSize} aria-hidden="true">
-        <path
-          d="M12 2.5l2.6 6.2 6.6.6-5 4.4 1.5 6.5L12 16.7 6.3 20.2l1.5-6.5-5-4.4 6.6-.6L12 2.5z"
-          fill="#fde047"
-        />
+        <path d="M12 2.5l2.6 6.2 6.6.6-5 4.4 1.5 6.5L12 16.7 6.3 20.2l1.5-6.5-5-4.4 6.6-.6L12 2.5z" fill="#fde047" />
       </svg>
     );
   } else if (meta.key === 'spotify') {
@@ -126,7 +96,7 @@ function BrandBadge({ name, category, size = 42 }) {
       </svg>
     );
   } else if (meta.key === 'prime') {
-    glyph = <span style={{ fontSize: Math.round(size * 0.34), fontWeight: 900, letterSpacing: '-0.04em' }}>P</span>;
+    glyph = <span style={{ fontSize: Math.round(size * 0.34), fontWeight: 900 }}>P</span>;
   } else if (meta.key === 'swiggy') {
     glyph = <span style={{ fontSize: Math.round(size * 0.4), fontWeight: 900 }}>S</span>;
   } else if (meta.key === 'zomato') {
@@ -137,12 +107,6 @@ function BrandBadge({ name, category, size = 42 }) {
     glyph = <span style={{ fontSize: Math.round(size * 0.38), fontWeight: 900 }}>a</span>;
   } else if (meta.key === 'canva') {
     glyph = <span style={{ fontSize: Math.round(size * 0.38), fontWeight: 800, fontStyle: 'italic' }}>C</span>;
-  } else if (meta.key === 'duolingo') {
-    glyph = <span style={{ fontSize: Math.round(size * 0.38), fontWeight: 900 }}>D</span>;
-  } else if (meta.key === 'sonyliv') {
-    glyph = <span style={{ fontSize: Math.round(size * 0.28), fontWeight: 900 }}>LIV</span>;
-  } else if (meta.key === 'zee5') {
-    glyph = <span style={{ fontSize: Math.round(size * 0.28), fontWeight: 900 }}>Z5</span>;
   } else if (meta.key === 'apple') {
     glyph = <span style={{ fontSize: Math.round(size * 0.38), fontWeight: 800 }}></span>;
   } else {
@@ -152,12 +116,7 @@ function BrandBadge({ name, category, size = 42 }) {
   return (
     <span
       className="subx-brand-circle"
-      style={{
-        width: size,
-        height: size,
-        background: meta.bg,
-        color: meta.fg,
-      }}
+      style={{ width: size, height: size, background: meta.bg, color: meta.fg }}
       aria-hidden="true"
     >
       {glyph}
@@ -165,27 +124,11 @@ function BrandBadge({ name, category, size = 42 }) {
   );
 }
 
-function getDaysUntil(dateStr) {
-  if (!dateStr) return null;
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return null;
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  return Math.round((target - today) / (1000 * 60 * 60 * 24));
-}
-
-function formatRenewalText(dateStr) {
-  if (!dateStr) return { text: 'Auto-renews', urgent: false, badge: 'Upcoming' };
-  const days = getDaysUntil(dateStr);
-  if (days === null) return { text: `Renews ${dateStr}`, urgent: false, badge: dateStr };
-  if (days === 0) return { text: 'Renews today', urgent: true, badge: 'Today' };
-  if (days === 1) return { text: 'Renews tomorrow', urgent: true, badge: 'Tomorrow' };
-  if (days > 1 && days <= 7) return { text: `Renews in ${days} days`, urgent: true, badge: `in ${days} days` };
-  if (days < 0) return { text: `Renewed ${Math.abs(days)}d ago`, urgent: false, badge: 'Paid' };
-  const d = new Date(dateStr);
-  const label = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-  return { text: `Renews on ${label}`, urgent: false, badge: label };
+function getMonthlyEquivalent(sub) {
+  const amt = Number(sub?.amount) || 0;
+  if (sub?.cycle === 'yearly') return amt / 12;
+  if (sub?.cycle === 'quarterly') return amt / 3;
+  return amt;
 }
 
 function formatMoney(amount, currency = 'INR') {
@@ -197,15 +140,53 @@ function formatMoney(amount, currency = 'INR') {
       maximumFractionDigits: num % 1 === 0 ? 0 : 2,
     }).format(num);
   } catch {
-    return `${num.toLocaleString('en-IN')}`;
+    return `₹${Math.round(num).toLocaleString('en-IN')}`;
   }
 }
 
-export default function Subscriptions() {
+function formatCycleShort(cycle) {
+  if (cycle === 'yearly') return '/yr';
+  if (cycle === 'quarterly') return '/qtr';
+  return '/mo';
+}
+
+function MetricRing({ percent, color, valueLabel, title, sublabel }) {
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(6, Math.min(100, Number(percent) || 0));
+  const offset = c - (clamped / 100) * c;
+
+  return (
+    <div className="subx-ring-item">
+      <div className="subx-ring-svg-wrap">
+        <svg viewBox="0 0 76 76" className="subx-ring-svg" aria-hidden="true">
+          <circle cx="38" cy="38" r={r} className="subx-ring-track" />
+          <motion.circle
+            cx="38"
+            cy="38"
+            r={r}
+            className="subx-ring-progress"
+            stroke={color}
+            strokeDasharray={c}
+            initial={{ strokeDashoffset: c }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </svg>
+        <span className="subx-ring-center">{valueLabel}</span>
+      </div>
+      <div className="subx-ring-meta">
+        <strong>{title}</strong>
+        <span>{sublabel}</span>
+      </div>
+    </div>
+  );
+}
+
+export default function Subscriptions({ onBackToDashboard }) {
   const {
     subscriptions = [],
     onboarding,
-    profilePhoto,
     addSubscription,
     updateSubscription,
     removeSubscription,
@@ -215,63 +196,88 @@ export default function Subscriptions() {
   } = useFinance();
 
   const currency = onboarding?.currency || 'INR';
+  const [hideAmount, setHideAmount] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [sortDir, setSortDir] = useState('desc');
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [sortDesc, setSortDesc] = useState(true);
+  const [hoveredPlanIndex, setHoveredPlanIndex] = useState(null);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+
+  useEffect(() => {
+    if (!modalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen]);
 
   const activeSubs = useMemo(
     () => subscriptions.filter((s) => s.status !== 'paused'),
     [subscriptions]
   );
 
-  const monthlyAvg = useMemo(() => {
-    return activeSubs.reduce((sum, sub) => {
-      const amt = Number(sub.amount) || 0;
-      if (sub.cycle === 'yearly') return sum + amt / 12;
-      if (sub.cycle === 'quarterly') return sum + amt / 3;
-      return sum + amt;
-    }, 0);
-  }, [activeSubs]);
+  const monthlyAvg = useMemo(
+    () => activeSubs.reduce((sum, sub) => sum + getMonthlyEquivalent(sub), 0),
+    [activeSubs]
+  );
 
   const dueThisMonth = useMemo(() => {
+    const currentMonth = new Date().getMonth();
     return activeSubs.reduce((sum, sub) => {
       const amt = Number(sub.amount) || 0;
       if (sub.cycle === 'yearly') {
         const d = sub.renewalDate ? new Date(sub.renewalDate) : null;
-        if (d && !Number.isNaN(d.getTime()) && d.getMonth() === new Date().getMonth()) {
-          return sum + amt;
-        }
-        return sum;
+        return d && !Number.isNaN(d.getTime()) && d.getMonth() === currentMonth ? sum + amt : sum;
       }
       return sum + amt;
     }, 0);
   }, [activeSubs]);
 
-  const upNextSubs = useMemo(() => {
+  const dailyAvg = monthlyAvg / 30;
+  const activeSharePct = subscriptions.length > 0
+    ? Math.round((activeSubs.length / subscriptions.length) * 100)
+    : 0;
+
+  const dueRatioPct = monthlyAvg > 0
+    ? Math.min(100, Math.round((dueThisMonth / Math.max(monthlyAvg, 1)) * 75))
+    : 0;
+
+  // Graph data for active plans (monthly equivalent sorted descending, top 7)
+  const chartPlans = useMemo(() => {
     return [...activeSubs]
-      .sort((a, b) => {
-        const da = getDaysUntil(a.renewalDate);
-        const db = getDaysUntil(b.renewalDate);
-        if (da === null && db === null) return 0;
-        if (da === null) return 1;
-        if (db === null) return -1;
-        return Math.abs(da) - Math.abs(db);
-      })
-      .slice(0, 6);
+      .map((sub) => ({
+        id: sub.id || sub.name,
+        name: sub.name,
+        category: sub.category || 'General',
+        monthly: getMonthlyEquivalent(sub),
+      }))
+      .sort((a, b) => b.monthly - a.monthly)
+      .slice(0, 7);
   }, [activeSubs]);
 
+  const maxChartVal = useMemo(
+    () => Math.max(...chartPlans.map((p) => p.monthly), 1),
+    [chartPlans]
+  );
+
   const filteredSubs = useMemo(() => {
-    const base =
-      selectedCategory === 'All'
-        ? subscriptions
-        : subscriptions.filter((s) => (s.category || 'Entertainment') === selectedCategory);
-    return [...base].sort((a, b) => {
-      const diff = (Number(b.amount) || 0) - (Number(a.amount) || 0);
-      return sortDir === 'desc' ? diff : -diff;
+    const base = subscriptions.filter((s) => {
+      if (activeOnly && s.status === 'paused') return false;
+      if (selectedCategory !== 'All' && (s.category || 'Entertainment') !== selectedCategory) {
+        return false;
+      }
+      return true;
     });
-  }, [subscriptions, selectedCategory, sortDir]);
+
+    return [...base].sort((a, b) => {
+      const diff = getMonthlyEquivalent(b) - getMonthlyEquivalent(a);
+      return sortDesc ? diff : -diff;
+    });
+  }, [subscriptions, activeOnly, selectedCategory, sortDesc]);
 
   const openAdd = () => {
     setEditingId(null);
@@ -332,106 +338,268 @@ export default function Subscriptions() {
     if (!editingId) return;
     const sub = subscriptions.find((s) => s.id === editingId);
     removeSubscription(editingId);
-    showToast?.(`Deleted ${sub?.name || 'subscription'}`);
+    showToast?.(`Deleted ${sub?.name || 'subscription'}`, 'info');
     setModalOpen(false);
   };
 
-  const handleTogglePause = () => {
-    if (!editingId) return;
-    toggleSubscriptionPause(editingId);
-    setModalOpen(false);
+  const handleExportCsv = () => {
+    if (subscriptions.length === 0) {
+      showToast?.('Add a subscription before exporting.', 'info');
+      return;
+    }
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Name', 'Category', 'Price', 'Cycle', 'Monthly Equivalent', 'Status', 'Renewal Date'],
+      ...subscriptions.map((s) => [
+        s.name,
+        s.category || 'Entertainment',
+        Number(s.amount || 0).toFixed(2),
+        s.cycle || 'monthly',
+        getMonthlyEquivalent(s).toFixed(2),
+        s.status || 'active',
+        s.renewalDate || '',
+      ]),
+    ];
+    const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fintrack-subscriptions-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast?.('Exported subscriptions CSV.', 'success');
   };
 
-  const clusterPreview = activeSubs.length > 0 ? activeSubs.slice(0, 6) : POPULAR_BRANDS.slice(0, 6);
+  const handleBack = onBackToDashboard || (() => navigateTo('dashboard', '/dashboard'));
 
   return (
     <div className="subx-page">
-      <div className="subx-glow" aria-hidden="true" />
-
-      {/* Top Header */}
+      {/* Minimal Header */}
       <header className="subx-header">
-        <h1 className="subx-title">Overview</h1>
-        <button
-          type="button"
-          className="subx-profile-btn"
-          onClick={() => navigateTo('profile', '/profile')}
-          aria-label="Profile"
-        >
-          {profilePhoto ? <img src={profilePhoto} alt="Profile" /> : <User size={20} />}
-        </button>
+        <div className="subx-header-left">
+          <button
+            type="button"
+            className="subx-back-btn"
+            onClick={handleBack}
+            aria-label="Back to dashboard"
+          >
+            <ArrowLeft size={17} strokeWidth={2.2} />
+          </button>
+          <h1 className="subx-title">Subscriptions</h1>
+        </div>
+        <span className="subx-pill-count">{activeSubs.length} active</span>
       </header>
 
-      {/* Responsive 2-Card Summary Grid */}
-      <section className="subx-summary-grid">
-        <div className="subx-summary-card">
-          <div className="subx-sum-head">
-            <span className="subx-sum-label">
-              <Calendar size={14} className="subx-orange-icon" />
-              Monthly average
-            </span>
-            <Info size={14} className="subx-muted-icon" />
-          </div>
-          <div className="subx-sum-big">
-            <NumberFlow
-              value={monthlyAvg}
-              format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-            />
-          </div>
-
-          <div className="subx-due-row">
-            <div>
-              <span className="subx-due-label">
-                <Calendar size={12} /> Due this month
-              </span>
-              <span className="subx-due-val">
-                <NumberFlow
-                  value={dueThisMonth}
-                  format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
-                />
-              </span>
-            </div>
-            <span className="subx-dots" aria-hidden="true">
-              <i className="is-hot" />
-              <i />
-            </span>
-          </div>
-        </div>
-
-        <div className="subx-summary-card subx-active-card">
-          <div className="subx-cluster" aria-hidden="true">
-            {clusterPreview.map((item) => (
-              <BrandBadge key={item.id || item.name} name={item.name} category={item.category} size={30} />
-            ))}
-          </div>
-          <div className="subx-active-foot">
-            <NumberFlow value={activeSubs.length} className="subx-active-num" />
-            <span className="subx-active-lbl">Active</span>
-          </div>
+      {/* Hero Monthly Spend */}
+      <section className="subx-hero" aria-label="Monthly subscription spend">
+        <span className="subx-hero-label">Monthly average</span>
+        <div className="subx-hero-value-row">
+          <strong className="subx-hero-amount">
+            {hideAmount ? (
+              '₹ •••••'
+            ) : (
+              <NumberFlow
+                value={Math.round(monthlyAvg)}
+                format={{ style: 'currency', currency, maximumFractionDigits: 0 }}
+              />
+            )}
+          </strong>
+          <button
+            type="button"
+            className="bank-eye-toggle"
+            onClick={() => setHideAmount((p) => !p)}
+            aria-label={hideAmount ? 'Show amount' : 'Hide amount'}
+          >
+            {hideAmount ? <Eye size={17} /> : <EyeOff size={17} />}
+          </button>
         </div>
       </section>
 
-      {/* Green Circular + Add Icon Button */}
-      <div className="subx-add-row">
+      {/* Necessary Circle Action Buttons with Label Below */}
+      <div className="subx-circle-actions" role="toolbar" aria-label="Subscription quick actions">
+        <button type="button" className="subx-circle-action" onClick={openAdd}>
+          <span className="subx-circle-icon">
+            <Plus size={19} strokeWidth={2.4} />
+          </span>
+          <span className="subx-circle-label">Add</span>
+        </button>
+
         <button
           type="button"
-          className="subx-add-circle-btn"
-          onClick={openAdd}
-          aria-label="Add subscription"
-          title="Add subscription"
+          className={`subx-circle-action ${activeOnly ? 'is-active' : ''}`}
+          onClick={() => setActiveOnly((p) => !p)}
         >
-          <Plus size={22} strokeWidth={2.6} />
+          <span className="subx-circle-icon">
+            <CheckCircle2 size={18} strokeWidth={2.2} />
+          </span>
+          <span className="subx-circle-label">{activeOnly ? 'Active' : 'All'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="subx-circle-action"
+          onClick={() => setSortDesc((p) => !p)}
+        >
+          <span className="subx-circle-icon">
+            <ArrowUpDown size={18} strokeWidth={2.2} />
+          </span>
+          <span className="subx-circle-label">{sortDesc ? 'High' : 'Low'}</span>
+        </button>
+
+        <button type="button" className="subx-circle-action" onClick={handleExportCsv}>
+          <span className="subx-circle-icon">
+            <Download size={18} strokeWidth={2.2} />
+          </span>
+          <span className="subx-circle-label">Export</span>
         </button>
       </div>
 
-      {/* Simple Category Chips */}
-      <div className="subx-cat-chips" role="tablist" aria-label="Subscription categories">
+      {/* Single Card: Circular Monthly Averages + Active Plans Graph Chart */}
+      <section className="subx-insight-card" aria-label="Monthly averages and active plans graph">
+        <div className="subx-circles-column">
+          <div className="subx-insight-head">
+            <h2>Averages &amp; Active Share</h2>
+            <span>{formatMoney(monthlyAvg * 12, currency)} / yr</span>
+          </div>
+
+          <div className="subx-rings-grid">
+            <MetricRing
+              percent={Math.min(100, Math.round((monthlyAvg / 5000) * 100) || 12)}
+              color="#84cc16"
+              valueLabel={hideAmount ? '••' : formatMoney(monthlyAvg, currency)}
+              title="Monthly Avg"
+              sublabel={`${formatMoney(dailyAvg, currency)} / day`}
+            />
+
+            <MetricRing
+              percent={dueRatioPct}
+              color="#3b82f6"
+              valueLabel={hideAmount ? '••' : formatMoney(dueThisMonth, currency)}
+              title="This Month"
+              sublabel="Scheduled due"
+            />
+
+            <MetricRing
+              percent={activeSharePct}
+              color="#a855f7"
+              valueLabel={`${activeSubs.length}`}
+              title="Active Plans"
+              sublabel={`${activeSharePct}% of total`}
+            />
+          </div>
+        </div>
+
+        <div className="subx-chart-column">
+          <div className="subx-insight-head">
+            <h2>Active Plans Graph</h2>
+            <span>
+              {hoveredPlanIndex !== null && chartPlans[hoveredPlanIndex]
+                ? `${chartPlans[hoveredPlanIndex].name} · ${formatMoney(chartPlans[hoveredPlanIndex].monthly, currency)}/mo`
+                : `${chartPlans.length} active`}
+            </span>
+          </div>
+
+          {chartPlans.length === 0 ? (
+            <div className="subx-chart-empty">
+              <Repeat size={20} />
+              <span>Add an active plan to view graph</span>
+            </div>
+          ) : (
+            <div className="subx-chart-wrap">
+              <svg viewBox="0 0 320 132" className="subx-svg-chart" role="img" aria-label="Active plans monthly cost graph">
+                <defs>
+                  <linearGradient id="subxAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#a3e635" stopOpacity="0.45" />
+                    <stop offset="100%" stopColor="#a3e635" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+
+                {/* Subtle horizontal baseline grid */}
+                <line x1="12" y1="22" x2="308" y2="22" className="subx-grid-line" />
+                <line x1="12" y1="62" x2="308" y2="62" className="subx-grid-line" />
+                <line x1="12" y1="102" x2="308" y2="102" className="subx-grid-line" />
+
+                {/* Area + Smooth trend path when >= 2 plans */}
+                {chartPlans.length >= 2 && (() => {
+                  const slot = 296 / chartPlans.length;
+                  const pts = chartPlans.map((p, i) => {
+                    const x = 12 + slot * i + slot / 2;
+                    const y = 102 - Math.round((p.monthly / maxChartVal) * 76);
+                    return [x, y];
+                  });
+                  const linePath = pts.map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
+                  const areaPath = `${linePath} L ${pts[pts.length - 1][0]} 102 L ${pts[0][0]} 102 Z`;
+                  return (
+                    <>
+                      <path d={areaPath} fill="url(#subxAreaGrad)" />
+                      <path d={linePath} fill="none" stroke="#84cc16" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </>
+                  );
+                })()}
+
+                {/* Bars + Interactive Nodes */}
+                {chartPlans.map((plan, idx) => {
+                  const slot = 296 / chartPlans.length;
+                  const cx = 12 + slot * idx + slot / 2;
+                  const barW = Math.min(22, Math.max(10, slot * 0.42));
+                  const barH = Math.max(8, Math.round((plan.monthly / maxChartVal) * 76));
+                  const topY = 102 - barH;
+                  const isHovered = hoveredPlanIndex === idx;
+
+                  return (
+                    <g
+                      key={plan.id}
+                      onMouseEnter={() => setHoveredPlanIndex(idx)}
+                      onMouseLeave={() => setHoveredPlanIndex(null)}
+                      onClick={() => setHoveredPlanIndex(idx)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <rect
+                        x={cx - barW / 2}
+                        y={topY}
+                        width={barW}
+                        height={barH}
+                        rx={6}
+                        className={`subx-chart-bar ${isHovered ? 'is-hovered' : ''}`}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={topY}
+                        r={isHovered ? 5 : 3.5}
+                        fill="#052e16"
+                        stroke="#a3e635"
+                        strokeWidth="2"
+                      />
+                      <text
+                        x={cx}
+                        y="120"
+                        textAnchor="middle"
+                        className="subx-chart-xlabel"
+                      >
+                        {plan.name.slice(0, 6)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Minimal Category Filter */}
+      <div className="subx-cat-tabs" role="tablist" aria-label="Categories">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
             type="button"
             role="tab"
             aria-selected={selectedCategory === cat}
-            className={`subx-cat-chip ${selectedCategory === cat ? 'is-active' : ''}`}
+            className={`subx-cat-tab ${selectedCategory === cat ? 'is-active' : ''}`}
             onClick={() => setSelectedCategory(cat)}
           >
             {cat}
@@ -439,106 +607,74 @@ export default function Subscriptions() {
         ))}
       </div>
 
-      {/* Up Next Horizontal Cards */}
-      {upNextSubs.length > 0 && (
-        <section className="subx-section">
-          <h2 className="subx-sec-title">Up next</h2>
-          <div className="subx-upnext-strip">
-            {upNextSubs.map((sub) => {
-              const meta = getBrandMeta(sub.name, sub.category);
-              const renew = formatRenewalText(sub.renewalDate);
-              return (
-                <button
-                  key={sub.id || sub.name}
-                  type="button"
-                  className="subx-upnext-card"
-                  style={{ '--card-tint': meta.tint }}
-                  onClick={() => openEdit(sub)}
-                >
-                  <div className="subx-upnext-top">
-                    <BrandBadge name={sub.name} category={sub.category} size={42} />
-                    <span className="subx-upnext-when">
-                      {renew.urgent && <i className="subx-orange-dot" />}
-                      {renew.badge}
-                    </span>
-                  </div>
-                  <div className="subx-upnext-name">{sub.name}</div>
-                  <div className="subx-upnext-meta">
-                    <Repeat size={12} />
-                    <span>
-                      {sub.cycle === 'yearly' ? 'Yearly' : sub.cycle === 'quarterly' ? 'Quarterly' : 'Monthly'} for{' '}
-                      {formatMoney(sub.amount, currency)}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Subscriptions List Section */}
-      <section className="subx-section">
-        <div className="subx-list-head">
-          <h2 className="subx-sec-title inline">
-            <span>Subscriptions</span>
-            <ChevronRight size={19} className="subx-muted-icon" />
-          </h2>
-          <button
-            type="button"
-            className="subx-sort-btn"
-            onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-          >
-            <span>Price</span>
-            <ArrowUpDown size={14} />
-          </button>
-        </div>
-
+      {/* Minimal Active Plans List: Icon · Name · Category · Price */}
+      <section className="subx-section" aria-label="Subscription plans">
         {filteredSubs.length === 0 ? (
           <div className="subx-empty">
             <p>
               {subscriptions.length === 0
-                ? 'No subscriptions yet. Tap + Add above and pick Netflix, JioHotstar, Spotify, and more.'
-                : 'No subscriptions in this category.'}
+                ? 'No subscriptions yet. Tap + Add to track Netflix, Spotify, or recurring bills.'
+                : 'No plans in this category.'}
             </p>
+            <button type="button" className="subx-empty-cta" onClick={openAdd}>
+              Add Subscription
+            </button>
           </div>
         ) : (
           <div className="subx-list-card">
             {filteredSubs.map((sub) => {
-              const renew = formatRenewalText(sub.renewalDate);
               const isPaused = sub.status === 'paused';
-
               return (
-                <button
+                <div
                   key={sub.id || sub.name}
-                  type="button"
                   className={`subx-row ${isPaused ? 'is-paused' : ''}`}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openEdit(sub)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openEdit(sub);
+                    }
+                  }}
                 >
-                  <BrandBadge name={sub.name} category={sub.category} size={42} />
+                  <BrandBadge name={sub.name} category={sub.category} size={40} />
 
                   <div className="subx-row-mid">
                     <span className="subx-row-name">{sub.name}</span>
-                    <span className={`subx-row-sub ${renew.urgent && !isPaused ? 'is-urgent' : ''}`}>
-                      {isPaused ? 'Paused' : renew.text}
+                    <span className="subx-row-sub">
+                      {sub.category || 'Entertainment'}
+                      {isPaused ? ' · Paused' : ''}
                     </span>
                   </div>
 
                   <div className="subx-row-right">
-                    <span className="subx-row-price">{formatMoney(sub.amount, currency)}</span>
-                    <span className="subx-row-cycle">
-                      {sub.cycle === 'yearly' ? 'Yearly' : sub.cycle === 'quarterly' ? 'Quarterly' : 'Monthly'}
-                      <Repeat size={11} />
+                    <span className="subx-row-price">
+                      {hideAmount ? '₹ •••' : formatMoney(sub.amount, currency)}
                     </span>
+                    <span className="subx-row-cycle">{formatCycleShort(sub.cycle)}</span>
                   </div>
-                </button>
+
+                  <button
+                    type="button"
+                    className="subx-row-pause-circle"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSubscriptionPause(sub.id);
+                    }}
+                    aria-label={isPaused ? `Resume ${sub.name}` : `Pause ${sub.name}`}
+                    title={isPaused ? 'Resume' : 'Pause'}
+                  >
+                    {isPaused ? <Play size={14} /> : <Pause size={14} />}
+                  </button>
+                </div>
               );
             })}
           </div>
         )}
       </section>
 
-      {/* Theme-Adaptive Add / Edit Bottom Sheet Modal */}
+      {/* Add / Edit Modal Sheet */}
       <AnimatePresence>
         {modalOpen && (
           <>
@@ -549,119 +685,128 @@ export default function Subscriptions() {
               exit={{ opacity: 0 }}
               onClick={() => setModalOpen(false)}
             />
-            <motion.form
-              className="subx-modal-sheet"
-              onSubmit={handleSave}
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-            >
-              <div className="vt-handle" aria-hidden="true" />
-              <div className="subx-modal-head">
-                <h2>{editingId ? 'Edit Subscription' : 'New Subscription'}</h2>
-                <button
-                  type="button"
-                  className="subx-modal-close"
-                  onClick={() => setModalOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {!editingId && (
-                <div className="subx-quick-brands">
-                  {POPULAR_BRANDS.map((brand) => (
-                    <button
-                      key={brand.name}
-                      type="button"
-                      className={`subx-qb-item ${form.name === brand.name ? 'is-active' : ''}`}
-                      onClick={() => handleQuickPick(brand)}
-                    >
-                      <BrandBadge name={brand.name} category={brand.category} size={34} />
-                      <span>{brand.name.replace(' Premium', '').replace('Amazon ', '')}</span>
-                    </button>
-                  ))}
+            <div className="subx-modal-positioner">
+              <motion.form
+                className="subx-modal-sheet"
+                onSubmit={handleSave}
+                noValidate
+                initial={{ y: 36, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 36, opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <div className="subx-modal-handle" aria-hidden="true" />
+                <div className="subx-modal-head">
+                  <h2>{editingId ? 'Edit Subscription' : 'New Subscription'}</h2>
+                  <button
+                    type="button"
+                    className="subx-modal-close"
+                    onClick={() => setModalOpen(false)}
+                    aria-label="Close"
+                  >
+                    <X size={18} />
+                  </button>
                 </div>
-              )}
 
-              <div className="subx-form-fields">
-                <label>
-                  <span>Service Name</span>
-                  <input
-                    type="text"
-                    placeholder="e.g. Netflix, JioHotstar, Spotify"
-                    value={form.name}
-                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                    required
-                  />
-                </label>
+                {!editingId && (
+                  <div className="subx-quick-brands">
+                    {POPULAR_BRANDS.map((brand) => (
+                      <button
+                        key={brand.name}
+                        type="button"
+                        className={`subx-qb-item ${form.name === brand.name ? 'is-active' : ''}`}
+                        onClick={() => handleQuickPick(brand)}
+                      >
+                        <BrandBadge name={brand.name} category={brand.category} size={30} />
+                        <span>{brand.name.replace(' Premium', '').replace('Amazon ', '')}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-                <div className="subx-form-row">
+                <div className="subx-form-fields">
                   <label>
-                    <span>Amount</span>
+                    <span>Service Name</span>
                     <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      placeholder="0"
-                      value={form.amount}
-                      onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
+                      type="text"
+                      placeholder="e.g. Netflix, JioHotstar, Spotify"
+                      value={form.name}
+                      onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                       required
                     />
                   </label>
-                  <label>
-                    <span>Cycle</span>
-                    <select
-                      value={form.cycle}
-                      onChange={(e) => setForm((p) => ({ ...p, cycle: e.target.value }))}
+
+                  <div className="subx-form-row">
+                    <label>
+                      <span>Price (₹)</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        placeholder="0.00"
+                        value={form.amount}
+                        onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
+                        required
+                      />
+                    </label>
+                    <label>
+                      <span>Cycle</span>
+                      <select
+                        value={form.cycle}
+                        onChange={(e) => setForm((p) => ({ ...p, cycle: e.target.value }))}
+                      >
+                        <option value="monthly">Monthly</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="yearly">Yearly</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="subx-form-row">
+                    <label>
+                      <span>Category</span>
+                      <select
+                        value={form.category}
+                        onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
+                      >
+                        {CATEGORIES.slice(1).map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Renewal Date</span>
+                      <input
+                        type="date"
+                        value={form.renewalDate}
+                        onChange={(e) => setForm((p) => ({ ...p, renewalDate: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <button type="submit" className="subx-save-btn">
+                  {editingId ? 'Save Changes' : 'Add Subscription'}
+                </button>
+
+                {editingId && (
+                  <div className="subx-modal-extra">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleSubscriptionPause(editingId);
+                        setModalOpen(false);
+                      }}
                     >
-                      <option value="monthly">Monthly</option>
-                      <option value="quarterly">Quarterly</option>
-                      <option value="yearly">Yearly</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="subx-form-row">
-                  <label>
-                    <span>Category</span>
-                    <select
-                      value={form.category}
-                      onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                    >
-                      {CATEGORIES.slice(1).map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    <span>Renewal Date</span>
-                    <input
-                      type="date"
-                      value={form.renewalDate}
-                      onChange={(e) => setForm((p) => ({ ...p, renewalDate: e.target.value }))}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <button type="submit" className="vt-save-btn">
-                {editingId ? 'Save Changes' : 'Add Subscription'}
-              </button>
-
-              {editingId && (
-                <div className="subx-modal-extra">
-                  <button type="button" onClick={handleTogglePause}>
-                    {subscriptions.find((s) => s.id === editingId)?.status === 'paused' ? 'Resume' : 'Pause'}
-                  </button>
-                  <button type="button" className="is-danger" onClick={handleDelete}>
-                    Delete
-                  </button>
-                </div>
-              )}
-            </motion.form>
+                      {subscriptions.find((s) => s.id === editingId)?.status === 'paused' ? 'Resume' : 'Pause'}
+                    </button>
+                    <button type="button" className="is-danger" onClick={handleDelete}>
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </motion.form>
+            </div>
           </>
         )}
       </AnimatePresence>

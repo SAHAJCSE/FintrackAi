@@ -16,6 +16,7 @@ import { useFinance } from '../context/FinanceContext';
 import { PinKeypadModal } from './PinLockGate';
 import { PWAInstallButton } from './PWAControls';
 import GoogleSignInButton from './GoogleSignInButton';
+import PushNotificationsCard from './PushNotificationsCard';
 
 function formatCreatedAt(dateStr) {
   if (!dateStr) return 'Recently joined';
@@ -346,6 +347,9 @@ export default function ProfilePage() {
             />
           )}
         </motion.section>
+
+        {/* Push Notifications Configuration Card */}
+        <PushNotificationsCard showToast={showToast} />
 
         {/* In-App PWA Install Action (auto-hides when installed) */}
         <PWAInstallButton className="is-profile" />

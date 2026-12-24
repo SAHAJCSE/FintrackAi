@@ -41,8 +41,23 @@ service cloud.firestore {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
 
-    function isValidOptionalNumber(data, field) {
-      return !(field in data) || (data[field] is number);
+    function isValidNonNegAmount(val) {
+      return val is number && val >= 0 && val <= 1000000000;
+    }
+
+    function isValidSignedAmount(val) {
+      return val is number && val >= -1000000000 && val <= 1000000000;
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidIsoDateOrDateTime(val) {
+      return val is string
+        && val.size() >= 10
+        && val.size() <= 40
+        && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+\\-Z]+)?$');
     }
 
     // --- Validation Blueprints (called on both create and update) ---
@@ -54,7 +69,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && isValidOptionalString(data, 'photoUrl', 512)
-        && (!( 'photoUrl' in data ) || data.photoUrl.size() == 0 || data.photoUrl.matches('^https://.*'))
+        && (!('photoUrl' in data) || data.photoUrl.size() == 0 || data.photoUrl.matches('^https://.*'))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -67,7 +82,7 @@ service cloud.firestore {
         && data.currency is string && data.currency.size() <= 8 && data.currency in ['INR', 'USD', 'EUR', 'GBP']
         && data.language is string && data.language.size() <= 8 && data.language in ['en', 'hi', 'pa']
         && data.theme is string && data.theme.size() <= 12 && data.theme in ['light', 'dark']
-        && isValidOptionalNumber(data, 'monthlyIncome')
+        && (!('monthlyIncome' in data) || isValidNonNegAmount(data.monthlyIncome))
         && (!('categoryBudgets' in data) || (data.categoryBudgets is map && data.categoryBudgets.size() <= 30))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -79,10 +94,12 @@ service cloud.firestore {
         && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.ownerId == request.auth.uid
         && data.merchant is string && data.merchant.size() >= 1 && data.merchant.size() <= 120
-        && data.amount is number
+        && isValidSignedAmount(data.amount)
         && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
-        && data.date is string && data.date.size() >= 1 && data.date.size() <= 40
+        && isValidIsoDateOrDateTime(data.date)
         && isValidOptionalString(data, 'note', 300)
+        && isValidOptionalString(data, 'bankAccountId', 100)
+        && isValidOptionalString(data, 'bankLabel', 80)
         && (!('status' in data) || (data.status is string && data.status.size() <= 20 && data.status in ['completed', 'pending', 'cancelled']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -95,9 +112,9 @@ service cloud.firestore {
         && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && isValidOptionalString(data, 'category', 40)
-        && data.amount is number && data.amount >= 0
+        && isValidNonNegAmount(data.amount)
         && data.cycle is string && data.cycle.size() <= 20 && data.cycle in ['monthly', 'yearly', 'weekly', 'quarterly']
-        && isValidOptionalString(data, 'renewalDate', 32)
+        && (!('renewalDate' in data) || (data.renewalDate is string && (data.renewalDate.size() == 0 || isValidIsoDate(data.renewalDate))))
         && data.status is string && data.status.size() <= 20 && data.status in ['active', 'paused', 'unused', 'cancelled']
         && isValidOptionalString(data, 'note', 240)
         && isValidOptionalString(data, 'color', 20)
@@ -112,8 +129,8 @@ service cloud.firestore {
         && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && isValidOptionalString(data, 'emoji', 16)
-        && data.target is number && data.target >= 0
-        && data.saved is number && data.saved >= 0
+        && isValidNonNegAmount(data.target)
+        && isValidNonNegAmount(data.saved)
         && isValidOptionalString(data, 'color', 20)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -130,6 +147,23 @@ service cloud.firestore {
         && (data.members.size() == 0 || (data.members[0] is string && data.members[0].size() <= 60))
         && data.expenses is list && data.expenses.size() <= 50
         && (data.expenses.size() == 0 || data.expenses[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankAccount(data) {
+      return data.ownerId is string
+        && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == request.auth.uid
+        && data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 80
+        && data.accountType is string && data.accountType.size() <= 24 && data.accountType in ['Savings', 'Current', 'Credit Card', 'UPI Wallet', 'Salary']
+        && data.last4 is string && data.last4.size() == 4 && data.last4.matches('^[0-9]{4}$')
+        && isValidSignedAmount(data.balance)
+        && isValidOptionalString(data, 'upiId', 80)
+        && isValidOptionalString(data, 'ifsc', 16)
+        && isValidOptionalString(data, 'color', 20)
+        && (!('isPrimary' in data) || data.isPrimary is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -177,7 +211,7 @@ service cloud.firestore {
         allow delete: if isVerifiedOwner(userId);
       }
 
-      // Transactions
+      // Transactions (owner-scoped; supports ordered pagination on ownerId + date)
       match /transactions/{transactionId} {
         allow get: if isOwner(userId) && isValidId(transactionId) && existing().ownerId == request.auth.uid;
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
@@ -185,7 +219,7 @@ service cloud.firestore {
           && isValidId(transactionId)
           && isValidTransaction(incoming())
           && incoming().keys().hasAll(['ownerId', 'merchant', 'amount', 'category', 'date', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['ownerId', 'merchant', 'amount', 'category', 'date', 'note', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'merchant', 'amount', 'category', 'date', 'note', 'bankAccountId', 'bankLabel', 'status', 'createdAt', 'updatedAt'])
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isVerifiedOwner(userId)
@@ -196,7 +230,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'category', 'date', 'note', 'status', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['merchant', 'amount', 'category', 'date', 'note', 'bankAccountId', 'bankLabel', 'status', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(transactionId) && existing().ownerId == request.auth.uid;
       }
 
@@ -265,6 +299,28 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'emoji', 'members', 'expenses', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(splitId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Linked Indian Bank Accounts
+      match /bankAccounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(accountId)
+          && isValidBankAccount(incoming())
+          && incoming().keys().hasAll(['ownerId', 'bankName', 'accountType', 'last4', 'balance', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'bankName', 'accountType', 'last4', 'balance', 'upiId', 'ifsc', 'color', 'isPrimary', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(accountId)
+          && isValidBankAccount(incoming())
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['bankName', 'accountType', 'last4', 'balance', 'upiId', 'ifsc', 'color', 'isPrimary', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(accountId) && existing().ownerId == request.auth.uid;
       }
     }
   }

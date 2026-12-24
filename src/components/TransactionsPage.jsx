@@ -84,6 +84,9 @@ export default function TransactionsPage({ onBackToDashboard }) {
     deleteTransaction,
     navigateTo,
     showToast,
+    hasMoreTransactions,
+    isLoadingMoreTransactions,
+    loadMoreTransactions,
   } = useFinance();
 
   const [search, setSearch] = useState('');
@@ -570,6 +573,19 @@ export default function TransactionsPage({ onBackToDashboard }) {
               </div>
             </section>
           ))}
+
+          {hasMoreTransactions && (
+            <div className="gpay-load-more-wrap">
+              <button
+                type="button"
+                className="gpay-load-more-btn"
+                onClick={loadMoreTransactions}
+                disabled={isLoadingMoreTransactions}
+              >
+                {isLoadingMoreTransactions ? 'Loading…' : 'Load older transactions'}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -621,7 +637,7 @@ export default function TransactionsPage({ onBackToDashboard }) {
               </div>
 
               {isEditingTx ? (
-                <form className="gpay-edit-form" onSubmit={handleSaveEdit}>
+                <form className="gpay-edit-form" onSubmit={handleSaveEdit} noValidate>
                   <div className="gpay-type-seg" role="group" aria-label="Transaction type">
                     <button
                       type="button"
@@ -655,8 +671,8 @@ export default function TransactionsPage({ onBackToDashboard }) {
                       Amount
                       <input
                         type="number"
-                        min="0.01"
-                        step="any"
+                        min="1"
+                        step="1"
                         value={editForm.amount}
                         onChange={(e) => setEditForm((p) => ({ ...p, amount: e.target.value }))}
                         required

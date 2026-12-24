@@ -18,7 +18,13 @@ export const auth = getAuth(app);
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
 
+export const SCOPES = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
+];
+
 export const googleProvider = new GoogleAuthProvider();
+SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
@@ -100,7 +106,14 @@ export function subscribeFirebaseAuth(callback: (user: User | null) => void) {
 export async function signInWithGoogle(): Promise<{ user: User; accessToken: string | null }> {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, googleProvider);
+    const provider = new GoogleAuthProvider();
+    SCOPES.forEach((scope) => provider.addScope(scope));
+    if (auth.currentUser?.email) {
+      provider.setCustomParameters({ login_hint: auth.currentUser.email });
+    } else {
+      provider.setCustomParameters({ prompt: 'select_account' });
+    }
+    const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     cachedAccessToken = credential?.accessToken || null;
     return { user: result.user, accessToken: cachedAccessToken };
@@ -111,6 +124,10 @@ export async function signInWithGoogle(): Promise<{ user: User; accessToken: str
 
 export function getGoogleAccessToken(): string | null {
   return cachedAccessToken;
+}
+
+export function clearGoogleAccessToken(): void {
+  cachedAccessToken = null;
 }
 
 export async function signOutFirebase(): Promise<void> {

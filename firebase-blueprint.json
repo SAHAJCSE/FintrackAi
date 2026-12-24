@@ -68,7 +68,7 @@
         },
         "monthlyIncome": {
           "type": "number",
-          "description": "Monthly income target."
+          "description": "Non-negative monthly income target (0 to 1,000,000,000)."
         },
         "categoryBudgets": {
           "type": "object",
@@ -101,7 +101,8 @@
           "maxLength": 120
         },
         "amount": {
-          "type": "number"
+          "type": "number",
+          "description": "Signed transaction amount (-1,000,000,000 to 1,000,000,000)."
         },
         "category": {
           "type": "string",
@@ -110,7 +111,9 @@
         },
         "date": {
           "type": "string",
-          "maxLength": 40
+          "maxLength": 40,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.+\\-Z]+)?$",
+          "description": "ISO date string (YYYY-MM-DD or full ISO-8601 timestamp)."
         },
         "note": {
           "type": "string",
@@ -120,6 +123,16 @@
           "type": "string",
           "enum": ["completed", "pending", "cancelled"],
           "maxLength": 20
+        },
+        "bankAccountId": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional linked Indian bank account ID."
+        },
+        "bankLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional masked bank label (e.g., HDFC Bank ••4821)."
         },
         "createdAt": {
           "type": "string",
@@ -152,7 +165,8 @@
           "maxLength": 40
         },
         "amount": {
-          "type": "number"
+          "type": "number",
+          "description": "Non-negative subscription amount (0 to 1,000,000,000)."
         },
         "cycle": {
           "type": "string",
@@ -161,7 +175,9 @@
         },
         "renewalDate": {
           "type": "string",
-          "maxLength": 32
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Optional ISO date string (YYYY-MM-DD) for next renewal."
         },
         "status": {
           "type": "string",
@@ -207,10 +223,12 @@
           "maxLength": 16
         },
         "target": {
-          "type": "number"
+          "type": "number",
+          "description": "Non-negative savings goal target (0 to 1,000,000,000)."
         },
         "saved": {
-          "type": "number"
+          "type": "number",
+          "description": "Non-negative saved amount (0 to 1,000,000,000)."
         },
         "color": {
           "type": "string",
@@ -264,6 +282,62 @@
         }
       },
       "required": ["ownerId", "name", "members", "expenses", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Linked Indian bank account or UPI wallet (masked last 4 digits only, no raw account numbers).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bankName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["Savings", "Current", "Credit Card", "UPI Wallet", "Salary"],
+          "maxLength": 24
+        },
+        "last4": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "balance": {
+          "type": "number",
+          "description": "Account balance in INR (-1,000,000,000 to 1,000,000,000)."
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ifsc": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "isPrimary": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bankName", "accountType", "last4", "balance", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -290,6 +364,10 @@
     "/users/{userId}/splits/{splitId}": {
       "schema": { "$ref": "#/entities/SplitGroup" },
       "description": "Owner-only split bill groups."
+    },
+    "/users/{userId}/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Owner-only linked Indian bank accounts and UPI wallets."
     }
   }
 }
